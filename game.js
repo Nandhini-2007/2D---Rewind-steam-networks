@@ -223,10 +223,6 @@ function drawPressureHud() {
     context.font = "600 11px 'Roboto Mono', monospace";
     context.fillText("STEAM PRESSURE", 38, 48);
 
-    context.fillStyle = statusColor;
-    context.font = "700 13px 'Roboto Mono', monospace";
-    context.fillText(pressureSystem.status, 38, 92);
-
     context.fillStyle = palette.brass;
     context.fillRect(38, 58, 156, 10);
     context.fillStyle = statusColor;
@@ -238,15 +234,14 @@ function drawPressureHud() {
     context.textAlign = "right";
     context.fillText(`${Math.round(pressureSystem.networkPressure)} PSI`, 194, 48);
 
-    const snapshotCount = Array.from(objectHistories.values())
-        .reduce((total, history) => total + history.length, 0);
     context.textAlign = "left";
     context.fillStyle = "rgba(233, 225, 209, 0.62)";
-    context.fillText(
-        `HISTORY ${snapshotCount} SNAPSHOTS`,
-        38,
-        113
-    );
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.fillText("MACHINE STATUS", 38, 92);
+
+    context.fillStyle = statusColor;
+    context.font = "700 13px 'Roboto Mono', monospace";
+    context.fillText(pressureSystem.status, 38, 113);
     context.restore();
 }
 
@@ -297,6 +292,76 @@ function drawRewindHud(time) {
     context.fillStyle = "rgba(233, 225, 209, 0.62)";
     context.font = "600 10px 'Roboto Mono', monospace";
     context.fillText(`COST ${rewindEnergy.cost}`, 606, 113);
+    context.restore();
+}
+
+function getSelectedControl() {
+    return controlTargets.find(
+        (control) => control.id === selectedControlId
+    );
+}
+
+function getControlStateText(control) {
+    if (control.type === "valve") {
+        return networkControls.valves[control.index] ? "OPEN" : "CLOSED";
+    }
+
+    if (control.type === "gear") {
+        return networkControls.gearEngaged ? "ENGAGED" : "DISENGAGED";
+    }
+
+    return networkControls.switchOn ? "ON" : "OFF";
+}
+
+function getPuzzleProgress() {
+    const conditions = [
+        ...networkControls.valves,
+        networkControls.gearEngaged,
+        networkControls.switchOn,
+        pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure
+    ];
+
+    return {
+        completed: conditions.filter(Boolean).length,
+        total: conditions.length
+    };
+}
+
+function drawObjectiveHud() {
+    const selectedControl = getSelectedControl();
+    const progress = getPuzzleProgress();
+    const progressRatio = progress.completed / progress.total;
+    const selectedText = selectedControl
+        ? `SELECTED: ${selectedControl.label} / ${getControlStateText(selectedControl)}`
+        : "SELECTED: NONE";
+
+    context.save();
+    context.fillStyle = "rgba(9, 11, 11, 0.82)";
+    context.fillRect(224, 24, 352, 104);
+    context.strokeStyle = "rgba(243, 179, 95, 0.58)";
+    context.lineWidth = 2;
+    context.strokeRect(224, 24, 352, 104);
+
+    context.fillStyle = palette.steam;
+    context.font = "600 11px 'Roboto Mono', monospace";
+    context.fillText("OBJECTIVE STATUS", 238, 48);
+
+    context.fillStyle = palette.brass;
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.fillText(selectedText, 238, 72);
+
+    context.fillStyle = palette.brass;
+    context.fillRect(238, 86, 324, 10);
+    context.fillStyle = progressRatio === 1 ? "#76d17d" : palette.copper;
+    context.fillRect(238, 86, 324 * progressRatio, 10);
+
+    context.fillStyle = "rgba(233, 225, 209, 0.62)";
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.fillText(
+        `PUZZLE PROGRESS ${progress.completed} / ${progress.total}`,
+        238,
+        113
+    );
     context.restore();
 }
 
@@ -857,9 +922,7 @@ function getNearestControl() {
 
 function drawControlFeedback(time) {
     const nearestControl = getNearestControl();
-    const selectedControl = controlTargets.find(
-        (control) => control.id === selectedControlId
-    );
+    const selectedControl = getSelectedControl();
     const showMessage = controlMessage.until > time;
 
     if (!showMessage && !nearestControl && !selectedControl) {
@@ -888,9 +951,7 @@ function drawControlFeedback(time) {
 }
 
 function drawControlSelection(time) {
-    const selectedControl = controlTargets.find(
-        (control) => control.id === selectedControlId
-    );
+    const selectedControl = getSelectedControl();
     if (!selectedControl) {
         return;
     }
@@ -1135,6 +1196,7 @@ function drawFactory(time = 0) {
 
     drawSteam(time);
     drawPressureHud();
+    drawObjectiveHud();
     drawRewindHud(time);
     drawControlSelection(time);
     drawControlFeedback(time);
