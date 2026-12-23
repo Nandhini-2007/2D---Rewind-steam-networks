@@ -11,6 +11,7 @@ const victoryLevelTwoButton =
     document.getElementById("victoryLevelTwoButton");
 const levelTwoStatus = document.getElementById("levelTwoStatus");
 const levelUnlockStatus = document.getElementById("levelUnlockStatus");
+const soundToggleButton = document.getElementById("soundToggleButton");
 
 if (!context) {
     throw new Error("HTML5 Canvas 2D context is not supported.");
@@ -133,11 +134,86 @@ const controlMessage = {
     until: 0
 };
 
+function initializeAudio() {
+    if (!soundEnabled) {
+        return;
+    }
+
+    if (!audioContext) {
+        const AudioContextClass = window.AudioContext ||
+            window.webkitAudioContext;
+        if (AudioContextClass) {
+            audioContext = new AudioContextClass();
+        }
+    }
+
+    if (audioContext?.state === "suspended") {
+        audioContext.resume();
+    }
+}
+
+function playSound(type) {
+    if (!soundEnabled) {
+        return;
+    }
+
+    initializeAudio();
+    if (!audioContext) {
+        return;
+    }
+
+    const settings = {
+        toggle: [240, 0.08, "square", 0.035],
+        rewind: [430, 0.18, "sine", 0.045],
+        victory: [620, 0.35, "sine", 0.055],
+        failure: [110, 0.42, "sawtooth", 0.045],
+        start: [180, 0.12, "triangle", 0.035]
+    };
+    const [frequency, duration, waveform, volume] =
+        settings[type] || settings.toggle;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const now = audioContext.currentTime;
+
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    if (type === "rewind") {
+        oscillator.frequency.exponentialRampToValueAtTime(
+            frequency * 1.8,
+            now + duration
+        );
+    } else if (type === "failure") {
+        oscillator.frequency.exponentialRampToValueAtTime(
+            frequency * 0.55,
+            now + duration
+        );
+    }
+
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+}
+
+function updateSoundButton() {
+    soundToggleButton.textContent = soundEnabled
+        ? "Sound: On"
+        : "Sound: Off";
+    soundToggleButton.setAttribute(
+        "aria-pressed",
+        soundEnabled ? "true" : "false"
+    );
+}
+
 let gameStarted = false;
 let previousFrameTime = 0;
 let levelCompleted = false;
 let levelFailed = false;
 let levelTwoUnlocked = false;
+let soundEnabled = true;
+let audioContext = null;
 
 const levelTwoStorageKey = "rewindSteamNetworks.levelTwoUnlocked";
 
@@ -1123,6 +1199,7 @@ function triggerLevelFailure() {
             ? "Restart Level 2"
             : "Restart Level 1";
     gameMessage.hidden = false;
+    playSound("failure");
 }
 
 function updateControls(deltaSeconds) {
@@ -1300,6 +1377,7 @@ function updateLevelTwo(deltaSeconds) {
         detail.textContent = "Advanced steam network stabilized.";
         updateLevelUnlockFeedback();
         gameMessage.hidden = false;
+        playSound("victory");
         return;
     }
 
@@ -1339,6 +1417,7 @@ function updateLevelOne(deltaSeconds) {
         detail.textContent = "Starter steam network stabilized.";
         unlockLevelTwo();
         gameMessage.hidden = false;
+        playSound("victory");
         return;
     }
 
@@ -1430,6 +1509,7 @@ function toggleControl(control) {
 
     controlMessage.until = performance.now() + 1600;
     recordObjectHistory(control, performance.now());
+    playSound("toggle");
 }
 
 function applyControlState(control, state) {
@@ -1518,6 +1598,7 @@ function rewindSelectedControl() {
     rewindEnergy.cooldownUntil = now + rewindEnergy.cooldownDuration;
     controlMessage.text = `${control.label}: RECENT ACTION REWOUND`;
     controlMessage.until = now + 1600;
+    playSound("rewind");
 }
 
 function findControlAtPoint(x, y, radius = 52) {
@@ -1600,12 +1681,28 @@ function drawSteam(time) {
     ];
 
     steamPuffs.forEach(([x, y, radius], index) => {
-        const drift = Math.sin(time * 0.001 + index) * 10;
+        const lift = (time * (0.022 + index * 0.003)) % 82;
+        const drift = Math.sin(time * 0.0015 + index * 1.7) * 12;
+        const fade = 1 - lift / 82;
+        context.globalAlpha = Math.max(0.08, fade * 0.7);
         context.beginPath();
-        context.arc(x + drift, y - ((time * 0.025 + index * 18) % 70), radius, 0, Math.PI * 2);
-        context.arc(x + 18 + drift, y - 20 - ((time * 0.02 + index * 14) % 55), radius * 0.72, 0, Math.PI * 2);
+        context.arc(
+            x + drift,
+            y - lift,
+            radius * (0.8 + fade * 0.2),
+            0,
+            Math.PI * 2
+        );
+        context.arc(
+            x + 18 + drift,
+            y - 20 - lift * 0.78,
+            radius * 0.72 * (0.8 + fade * 0.2),
+            0,
+            Math.PI * 2
+        );
         context.fill();
     });
+    context.globalAlpha = 1;
     context.restore();
 }
 
@@ -1850,6 +1947,8 @@ window.requestAnimationFrame(animate);
 loadLevelTwoUnlock();
 
 startButton.addEventListener("click", () => {
+    initializeAudio();
+    playSound("start");
     gameStarted = true;
     initializeLevelOne();
     initializeObjectHistory(performance.now());
@@ -1860,6 +1959,8 @@ startButton.addEventListener("click", () => {
 });
 
 function startLevelTwo() {
+    initializeAudio();
+    playSound("start");
     gameStarted = true;
     initializeLevelTwo();
     initializeObjectHistory(performance.now());
@@ -1882,6 +1983,15 @@ function restartCurrentLevel() {
     canvas.focus();
 }
 
+soundToggleButton.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    updateSoundButton();
+    if (soundEnabled) {
+        initializeAudio();
+        playSound("toggle");
+    }
+});
+
 levelTwoButton.addEventListener("click", startLevelTwo);
 victoryLevelTwoButton.addEventListener("click", startLevelTwo);
 
@@ -1891,6 +2001,17 @@ restartLevelButton.addEventListener("click", () => {
 
 window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === "m" && !event.repeat) {
+        soundEnabled = !soundEnabled;
+        updateSoundButton();
+        if (soundEnabled) {
+            initializeAudio();
+            playSound("toggle");
+        }
+        event.preventDefault();
+        return;
+    }
+
     if (key === "x" && mainMenu.hidden && !event.repeat) {
         restartCurrentLevel();
         event.preventDefault();
@@ -1933,6 +2054,14 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("blur", () => {
     movementKeys.clear();
     mouseTarget.active = false;
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        movementKeys.clear();
+        mouseTarget.active = false;
+        previousFrameTime = 0;
+    }
 });
 
 canvas.addEventListener("pointerdown", (event) => {

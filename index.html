@@ -9,8 +9,12 @@
 <body>
     <main class="game-shell">
         <section class="game-stage" aria-label="2D Rewind Steam Networks game">
+            <button id="soundToggleButton" class="sound-toggle"
+                type="button" aria-pressed="true">
+                Sound: On
+            </button>
             <canvas id="gameCanvas" width="800" height="600" tabindex="0"
-                aria-label="Steam factory game area. Use WASD or arrow keys to move, follow level challenges, click controls, press E near a control, press R to rewind the selected control, or press X to restart the current level. Level 2 combines object history, limited rewind energy, moving blockers, and rapid pressure shifts. The HUD shows pressure, machine status, rewind energy, selected object, and puzzle progress.">
+                aria-label="Steam factory game area. Use WASD or arrow keys to move, follow level challenges, click controls, press E near a control, press R to rewind the selected control, or press X to restart the current level. Press M or use the sound button to toggle audio. Level 2 combines object history, limited rewind energy, moving blockers, and rapid pressure shifts. The HUD shows pressure, machine status, rewind energy, selected object, and puzzle progress.">
                 Your browser does not support the HTML5 Canvas element.
             </canvas>
 

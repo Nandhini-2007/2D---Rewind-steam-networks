@@ -68,6 +68,28 @@ body::before {
     cursor: crosshair;
 }
 
+.sound-toggle {
+    position: absolute;
+    z-index: 5;
+    top: 0.75rem;
+    right: 0.75rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid rgba(243, 179, 95, 0.58);
+    background: rgba(9, 11, 11, 0.86);
+    color: var(--steam);
+    cursor: pointer;
+    font: 600 0.64rem "Roboto Mono", monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.sound-toggle:hover,
+.sound-toggle:focus-visible {
+    background: var(--copper);
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+}
+
 .main-menu {
     position: absolute;
     inset: 0;
