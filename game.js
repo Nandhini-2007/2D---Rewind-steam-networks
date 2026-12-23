@@ -152,6 +152,17 @@ const pressureSystem = {
     status: "STANDBY"
 };
 
+const pressureShift = {
+    active: false,
+    elapsed: 0,
+    duration: 0,
+    interval: 7,
+    nextShiftAt: 4,
+    amplitude: 0,
+    componentEffect: "STABLE",
+    componentTarget: null
+};
+
 const levelOne = {
     challengeIndex: 0,
     rewindTargetReady: false,
@@ -413,7 +424,9 @@ function getPuzzleProgress() {
 
 function getCurrentChallengeText() {
     if (currentLevel === "level-two") {
-        return movingBlockers.some((blocker) => blocker.blocking)
+        return pressureShift.active
+            ? `PRESSURE SHIFT: ${pressureShift.componentEffect}`
+            : movingBlockers.some((blocker) => blocker.blocking)
             ? "BLOCKER ACTIVE: Keep machine connection clear"
             : "Open all valves to connect the expanded network";
     }
@@ -477,6 +490,57 @@ function drawObjectiveHud() {
         133
     );
     context.restore();
+}
+
+function updatePressureShift(deltaSeconds) {
+    if (currentLevel !== "level-two" || !gameStarted) {
+        pressureShift.active = false;
+        pressureShift.elapsed = 0;
+        pressureShift.componentEffect = "STABLE";
+        return;
+    }
+
+    pressureShift.elapsed += deltaSeconds;
+
+    if (!pressureShift.active &&
+        pressureShift.elapsed >= pressureShift.nextShiftAt) {
+        pressureShift.active = true;
+        pressureShift.duration = 2.4;
+        pressureShift.amplitude = 13 + Math.random() * 9;
+        pressureShift.componentTarget = Math.random() > 0.5
+            ? "gear"
+            : "switch";
+        pressureShift.componentEffect =
+            pressureShift.componentTarget === "gear"
+                ? "GEAR LOAD SPIKE"
+                : "SWITCH SURGE";
+    }
+
+    if (!pressureShift.active) {
+        return;
+    }
+
+    pressureShift.duration -= deltaSeconds;
+    if (pressureShift.duration <= 0) {
+        pressureShift.active = false;
+        pressureShift.componentEffect = "STABLE";
+        pressureShift.componentTarget = null;
+        pressureShift.nextShiftAt =
+            pressureShift.elapsed + pressureShift.interval;
+    }
+}
+
+function getPressureShiftOffset() {
+    if (!pressureShift.active) {
+        return 0;
+    }
+
+    const progress = Math.max(
+        0,
+        Math.min(1, pressureShift.duration / 2.4)
+    );
+    return Math.sin(progress * Math.PI * 5) *
+        pressureShift.amplitude * (1 - progress * 0.35);
 }
 
 function drawBoiler(x, y, scale = 1) {
@@ -923,10 +987,13 @@ function updatePressureSystem(deltaSeconds) {
         return;
     }
 
-    const pressureRise = 14 * deltaSeconds;
-    pressureSystem.boilerPressure = Math.min(
-        pressureSystem.targetPressure,
-        pressureSystem.boilerPressure + pressureRise
+    const pressureRise = (14 + getPressureShiftOffset()) * deltaSeconds;
+    pressureSystem.boilerPressure = Math.max(
+        0,
+        Math.min(
+            pressureSystem.targetPressure,
+            pressureSystem.boilerPressure + pressureRise
+        )
     );
 
     const networkResponse = Math.min(1, deltaSeconds * 1.8);
@@ -942,16 +1009,25 @@ function updatePressureSystem(deltaSeconds) {
         ? openValveCount === networkControls.valves.length
         : openValveCount > 0;
 
+    const componentStable = currentLevel !== "level-two" ||
+        !pressureShift.active ||
+        (pressureShift.componentTarget === "gear"
+            ? !networkControls.gearEngaged
+            : !networkControls.switchOn);
+
     pressureSystem.machineOperating =
         networkControls.switchOn &&
         networkControls.gearEngaged &&
         valvesConnected &&
+        componentStable &&
         !movingBlockers.some((blocker) => blocker.blocking) &&
         pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
         pressureSystem.networkPressure <= pressureSystem.maximumSafePressure &&
         pressureSystem.flowRate >= 35;
 
-    if (currentLevel === "level-two" &&
+    if (currentLevel === "level-two" && pressureShift.active) {
+        pressureSystem.status = pressureShift.componentEffect;
+    } else if (currentLevel === "level-two" &&
         movingBlockers.some((blocker) => blocker.blocking)) {
         pressureSystem.status = "BLOCKER ACTIVE";
     } else if (!networkControls.switchOn) {
@@ -1085,6 +1161,14 @@ function initializeLevelTwo() {
     pressureSystem.valveOpening = 0.82;
     pressureSystem.machineOperating = false;
     pressureSystem.status = "STANDBY";
+
+    pressureShift.active = false;
+    pressureShift.elapsed = 0;
+    pressureShift.duration = 0;
+    pressureShift.nextShiftAt = 4;
+    pressureShift.amplitude = 0;
+    pressureShift.componentEffect = "STABLE";
+    pressureShift.componentTarget = null;
 
     levelCompleted = false;
     selectedControlId = null;
@@ -1606,6 +1690,7 @@ function animate(time) {
 
     updatePlayer(deltaSeconds);
     updateMovingBlockers(deltaSeconds);
+    updatePressureShift(deltaSeconds);
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
