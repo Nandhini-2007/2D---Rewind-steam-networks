@@ -23,6 +23,30 @@ const palette = {
     shadow: "#090b0b"
 };
 
+const player = {
+    x: 400,
+    y: 546,
+    speed: 170,
+    facing: 1,
+    moving: false,
+    walkCycle: 0
+};
+
+const movementKeys = new Set();
+const movementKeyNames = new Set([
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "a",
+    "d",
+    "w",
+    "s"
+]);
+
+let gameStarted = false;
+let previousFrameTime = 0;
+
 function roundedRect(x, y, width, height, radius) {
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -290,6 +314,135 @@ function drawSteam(time) {
     context.restore();
 }
 
+function updatePlayer(deltaSeconds) {
+    if (!gameStarted) {
+        player.moving = false;
+        return;
+    }
+
+    let horizontal = 0;
+    let vertical = 0;
+
+    if (movementKeys.has("ArrowLeft") || movementKeys.has("a")) {
+        horizontal -= 1;
+    }
+    if (movementKeys.has("ArrowRight") || movementKeys.has("d")) {
+        horizontal += 1;
+    }
+    if (movementKeys.has("ArrowUp") || movementKeys.has("w")) {
+        vertical -= 1;
+    }
+    if (movementKeys.has("ArrowDown") || movementKeys.has("s")) {
+        vertical += 1;
+    }
+
+    player.moving = horizontal !== 0 || vertical !== 0;
+
+    if (player.moving) {
+        const length = Math.hypot(horizontal, vertical);
+        horizontal /= length;
+        vertical /= length;
+
+        player.x += horizontal * player.speed * deltaSeconds;
+        player.y += vertical * player.speed * deltaSeconds;
+        player.walkCycle += deltaSeconds * 11;
+
+        if (horizontal !== 0) {
+            player.facing = Math.sign(horizontal);
+        }
+    }
+
+    player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
+    player.y = Math.max(448, Math.min(546, player.y));
+}
+
+function drawPlayer(time) {
+    const walkAmount = player.moving ? Math.sin(player.walkCycle) : 0;
+    const idleBob = player.moving ? 0 : Math.sin(time * 0.003) * 1.5;
+    const legSwing = walkAmount * 7;
+    const armSwing = walkAmount * 5;
+
+    context.save();
+    context.translate(player.x, player.y + idleBob);
+    context.scale(player.facing, 1);
+
+    context.fillStyle = "rgba(0, 0, 0, 0.38)";
+    context.beginPath();
+    context.ellipse(0, 3, 26, 8, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.save();
+    context.translate(-10, -17);
+    context.rotate(legSwing * Math.PI / 180);
+    context.fillStyle = palette.coal;
+    roundedRect(-6, -2, 12, 31, 5);
+    context.fill();
+    context.fillStyle = "#5d3c2e";
+    context.fillRect(-7, 22, 15, 8);
+    context.restore();
+
+    context.save();
+    context.translate(10, -17);
+    context.rotate(-legSwing * Math.PI / 180);
+    context.fillStyle = palette.coal;
+    roundedRect(-6, -2, 12, 31, 5);
+    context.fill();
+    context.fillStyle = "#5d3c2e";
+    context.fillRect(-8, 22, 15, 8);
+    context.restore();
+
+    context.fillStyle = "#3b2a24";
+    roundedRect(-19, -68, 38, 55, 10);
+    context.fill();
+    context.strokeStyle = palette.copper;
+    context.lineWidth = 4;
+    context.stroke();
+
+    context.fillStyle = palette.copper;
+    context.fillRect(-17, -60, 34, 12);
+    context.fillRect(-17, -36, 34, 10);
+
+    context.save();
+    context.translate(-20, -48);
+    context.rotate(-armSwing * Math.PI / 180);
+    context.fillStyle = "#3b2a24";
+    roundedRect(-5, -5, 10, 31, 5);
+    context.fill();
+    context.restore();
+
+    context.save();
+    context.translate(20, -48);
+    context.rotate(armSwing * Math.PI / 180);
+    context.fillStyle = "#3b2a24";
+    roundedRect(-5, -5, 10, 31, 5);
+    context.fill();
+    context.restore();
+
+    context.fillStyle = palette.coal;
+    context.beginPath();
+    context.arc(0, -80, 19, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#c68856";
+    context.beginPath();
+    context.arc(0, -78, 14, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = palette.iron;
+    context.fillRect(-16, -91, 32, 9);
+    context.fillRect(-12, -99, 24, 10);
+
+    context.fillStyle = palette.brass;
+    context.fillRect(-14, -82, 28, 8);
+    context.fillStyle = "#88c4c7";
+    context.fillRect(-11, -80, 9, 5);
+    context.fillRect(2, -80, 9, 5);
+
+    context.fillStyle = palette.copper;
+    context.fillRect(-27, -63, 8, 38);
+    context.restore();
+}
+
 function drawFactory(time = 0) {
     context.clearRect(0, 0, canvas.width, canvas.height);
     drawBrickWall();
@@ -327,9 +480,16 @@ function drawFactory(time = 0) {
     }
 
     drawSteam(time);
+    drawPlayer(time);
 }
 
 function animate(time) {
+    const deltaSeconds = previousFrameTime === 0
+        ? 0
+        : Math.min((time - previousFrameTime) / 1000, 0.05);
+    previousFrameTime = time;
+
+    updatePlayer(deltaSeconds);
     drawFactory(time);
     window.requestAnimationFrame(animate);
 }
@@ -337,6 +497,27 @@ function animate(time) {
 window.requestAnimationFrame(animate);
 
 startButton.addEventListener("click", () => {
+    gameStarted = true;
     mainMenu.hidden = true;
     gameMessage.hidden = true;
+    canvas.focus();
+});
+
+window.addEventListener("keydown", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (!movementKeyNames.has(key)) {
+        return;
+    }
+
+    event.preventDefault();
+    movementKeys.add(key);
+});
+
+window.addEventListener("keyup", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    movementKeys.delete(key);
+});
+
+window.addEventListener("blur", () => {
+    movementKeys.clear();
 });
