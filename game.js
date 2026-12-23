@@ -50,6 +50,26 @@ const mouseTarget = {
     y: player.y
 };
 
+const networkControls = {
+    valves: [true, true, true],
+    gearEngaged: true,
+    switchOn: true,
+    gearAngle: 0
+};
+
+const controlTargets = [
+    { id: "valve-a", label: "Valve A", type: "valve", index: 0, x: 285, y: 248 },
+    { id: "valve-b", label: "Valve B", type: "valve", index: 1, x: 526, y: 248 },
+    { id: "valve-c", label: "Valve C", type: "valve", index: 2, x: 400, y: 330 },
+    { id: "gear", label: "Drive Gear", type: "gear", x: 343, y: 478 },
+    { id: "switch", label: "Machine Switch", type: "switch", x: 394, y: 392 }
+];
+
+const controlMessage = {
+    text: "",
+    until: 0
+};
+
 let gameStarted = false;
 let previousFrameTime = 0;
 
@@ -322,7 +342,7 @@ function drawPlatform(x, y, width) {
     }
 }
 
-function drawMachine(x, y, operating = false) {
+function drawMachine(x, y, operating = false, switchOn = true) {
     context.save();
     context.translate(x, y);
     context.fillStyle = palette.iron;
@@ -357,13 +377,18 @@ function drawMachine(x, y, operating = false) {
         context.shadowBlur = 0;
     }
 
+    context.fillStyle = switchOn ? "#76d17d" : "#ef5f52";
+    context.fillRect(48, 14, 12, 10);
+    context.fillStyle = palette.shadow;
+    context.fillRect(50, 8, 8, 12);
+
     context.fillStyle = palette.ironLight;
     context.fillRect(-10, -58, 20, 24);
     context.fillRect(-28, -65, 56, 10);
     context.restore();
 }
 
-function drawValve(x, y, rotation = 0) {
+function drawValve(x, y, rotation = 0, open = true) {
     context.save();
     context.translate(x, y);
     context.rotate(rotation);
@@ -393,9 +418,26 @@ function drawValve(x, y, rotation = 0) {
     context.lineWidth = 3;
     context.stroke();
 
+    context.save();
+    context.translate(0, -31);
+    context.rotate(open ? 0 : Math.PI / 4);
     context.fillStyle = palette.brass;
     context.beginPath();
-    context.arc(0, -31, 5, 0, Math.PI * 2);
+    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-15, 0);
+    context.lineTo(15, 0);
+    context.moveTo(0, -15);
+    context.lineTo(0, 15);
+    context.stroke();
+    context.restore();
+
+    context.fillStyle = open ? "#76d17d" : "#ef5f52";
+    context.beginPath();
+    context.arc(0, -11, 4, 0, Math.PI * 2);
     context.fill();
     context.restore();
 }
@@ -471,9 +513,9 @@ function drawNetwork(time) {
     drawPipeHub(642, 248);
     drawPipeHub(400, 330);
 
-    drawValve(285, 248, Math.PI / 2);
-    drawValve(526, 248, Math.PI / 2);
-    drawValve(400, 330, 0);
+    drawValve(285, 248, Math.PI / 2, networkControls.valves[0]);
+    drawValve(526, 248, Math.PI / 2, networkControls.valves[1]);
+    drawValve(400, 330, 0, networkControls.valves[2]);
     drawPressureGauge(400, 205, pressureSystem.networkPressure);
 
     context.save();
@@ -504,14 +546,24 @@ function updatePressureSystem(deltaSeconds) {
     pressureSystem.networkPressure +=
         (pressureSystem.boilerPressure - pressureSystem.networkPressure) * networkResponse;
 
+    const openValveCount = networkControls.valves.filter(Boolean).length;
+    pressureSystem.valveOpening = openValveCount / networkControls.valves.length * 0.82;
     pressureSystem.flowRate = pressureSystem.networkPressure *
         pressureSystem.valveOpening;
 
     pressureSystem.machineOperating =
+        networkControls.switchOn &&
+        networkControls.gearEngaged &&
         pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
         pressureSystem.flowRate >= 35;
 
-    if (pressureSystem.networkPressure >= pressureSystem.maximumSafePressure) {
+    if (!networkControls.switchOn) {
+        pressureSystem.status = "SWITCH OFF";
+    } else if (!networkControls.gearEngaged) {
+        pressureSystem.status = "GEAR OFF";
+    } else if (openValveCount === 0) {
+        pressureSystem.status = "VALVES CLOSED";
+    } else if (pressureSystem.networkPressure >= pressureSystem.maximumSafePressure) {
         pressureSystem.status = "OVERPRESSURE";
     } else if (pressureSystem.machineOperating) {
         pressureSystem.status = "OPERATING";
@@ -520,6 +572,82 @@ function updatePressureSystem(deltaSeconds) {
     } else {
         pressureSystem.status = "STANDBY";
     }
+}
+
+function updateControls(deltaSeconds) {
+    if (networkControls.gearEngaged) {
+        networkControls.gearAngle += deltaSeconds * 2.5;
+    }
+}
+
+function toggleControl(control) {
+    if (control.type === "valve") {
+        networkControls.valves[control.index] =
+            !networkControls.valves[control.index];
+        controlMessage.text = `${control.label}: ${
+            networkControls.valves[control.index] ? "OPEN" : "CLOSED"
+        }`;
+    } else if (control.type === "gear") {
+        networkControls.gearEngaged = !networkControls.gearEngaged;
+        controlMessage.text = `Drive Gear: ${
+            networkControls.gearEngaged ? "ENGAGED" : "DISENGAGED"
+        }`;
+    } else if (control.type === "switch") {
+        networkControls.switchOn = !networkControls.switchOn;
+        controlMessage.text = `Machine Switch: ${
+            networkControls.switchOn ? "ON" : "OFF"
+        }`;
+    }
+
+    controlMessage.until = performance.now() + 1600;
+}
+
+function findControlAtPoint(x, y, radius = 52) {
+    return controlTargets.find((control) =>
+        Math.hypot(control.x - x, control.y - y) <= radius
+    );
+}
+
+function getNearestControl() {
+    let nearestControl = null;
+    let nearestDistance = 90;
+
+    controlTargets.forEach((control) => {
+        const distance = Math.hypot(control.x - player.x, control.y - player.y);
+        if (distance < nearestDistance) {
+            nearestControl = control;
+            nearestDistance = distance;
+        }
+    });
+
+    return nearestControl;
+}
+
+function drawControlFeedback(time) {
+    const nearestControl = getNearestControl();
+    const showMessage = controlMessage.until > time;
+
+    if (!showMessage && !nearestControl) {
+        return;
+    }
+
+    context.save();
+    context.fillStyle = "rgba(9, 11, 11, 0.86)";
+    context.fillRect(244, 558, 312, 30);
+    context.strokeStyle = "rgba(243, 179, 95, 0.58)";
+    context.lineWidth = 2;
+    context.strokeRect(244, 558, 312, 30);
+    context.fillStyle = palette.steam;
+    context.font = "600 11px 'Roboto Mono', monospace";
+    context.textAlign = "center";
+    context.fillText(
+        showMessage
+            ? controlMessage.text
+            : `E / Click: ${nearestControl.label}`,
+        400,
+        578
+    );
+    context.restore();
 }
 
 function drawSteam(time) {
@@ -594,7 +722,7 @@ function updatePlayer(deltaSeconds) {
     }
 
     player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
-    player.y = Math.max(448, Math.min(546, player.y));
+    player.y = Math.max(248, Math.min(546, player.y));
 }
 
 function drawMouseTarget(time) {
@@ -722,10 +850,15 @@ function drawFactory(time = 0) {
     drawPlatform(42, 425, 716);
     drawBoiler(155, 310, 1);
     drawBoiler(642, 314, 1);
-    drawMachine(394, 392, pressureSystem.machineOperating);
+    drawMachine(
+        394,
+        392,
+        pressureSystem.machineOperating,
+        networkControls.switchOn
+    );
 
-    drawGear(343, 478, 54, 14, time * 0.00025);
-    drawGear(478, 478, 42, 12, -time * 0.00034);
+    drawGear(343, 478, 54, 14, networkControls.gearAngle);
+    drawGear(478, 478, 42, 12, -networkControls.gearAngle * 0.8);
     drawGear(64, 510, 34, 10, time * 0.0003);
 
     context.fillStyle = "#0d0f0f";
@@ -745,6 +878,7 @@ function drawFactory(time = 0) {
 
     drawSteam(time);
     drawPressureHud();
+    drawControlFeedback(time);
     drawMouseTarget(time);
     drawPlayer(time);
 }
@@ -757,6 +891,7 @@ function animate(time) {
 
     updatePlayer(deltaSeconds);
     updatePressureSystem(deltaSeconds);
+    updateControls(deltaSeconds);
     drawFactory(time);
     window.requestAnimationFrame(animate);
 }
@@ -772,6 +907,17 @@ startButton.addEventListener("click", () => {
 
 window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === "e") {
+        if (!event.repeat && gameStarted) {
+            const control = getNearestControl();
+            if (control) {
+                toggleControl(control);
+            }
+        }
+        event.preventDefault();
+        return;
+    }
+
     if (!movementKeyNames.has(key)) {
         return;
     }
@@ -800,10 +946,20 @@ canvas.addEventListener("pointerdown", (event) => {
     const scaleX = canvas.width / bounds.width;
     const scaleY = canvas.height / bounds.height;
 
-    mouseTarget.x = Math.max(24, Math.min(canvas.width - 24,
+    const pointerX = Math.max(0, Math.min(canvas.width,
         (event.clientX - bounds.left) * scaleX));
-    mouseTarget.y = Math.max(448, Math.min(546,
+    const pointerY = Math.max(0, Math.min(canvas.height,
         (event.clientY - bounds.top) * scaleY));
+    const control = findControlAtPoint(pointerX, pointerY);
+
+    if (control) {
+        toggleControl(control);
+        canvas.focus();
+        return;
+    }
+
+    mouseTarget.x = Math.max(24, Math.min(canvas.width - 24, pointerX));
+    mouseTarget.y = Math.max(248, Math.min(546, pointerY));
     mouseTarget.active = true;
     movementKeys.clear();
     canvas.focus();
