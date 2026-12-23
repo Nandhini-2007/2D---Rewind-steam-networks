@@ -266,6 +266,14 @@ h1 span {
     font-size: 0.72rem;
 }
 
+.game-message.failed p {
+    color: #ef5f52;
+}
+
+.game-message.failed {
+    background: rgba(43, 12, 10, 0.88);
+}
+
 .level-two-status {
     display: block;
     margin-top: 1rem;

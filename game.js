@@ -136,6 +136,7 @@ const controlMessage = {
 let gameStarted = false;
 let previousFrameTime = 0;
 let levelCompleted = false;
+let levelFailed = false;
 let levelTwoUnlocked = false;
 
 const levelTwoStorageKey = "rewindSteamNetworks.levelTwoUnlocked";
@@ -149,7 +150,9 @@ const pressureSystem = {
     maximumSafePressure: 92,
     valveOpening: 0.82,
     machineOperating: false,
-    status: "STANDBY"
+    status: "STANDBY",
+    failureSeconds: 0,
+    requiredFailureSeconds: 0.25
 };
 
 const pressureShift = {
@@ -1033,6 +1036,12 @@ function updatePressureSystem(deltaSeconds) {
     pressureSystem.networkPressure +=
         (pressureSystem.boilerPressure - pressureSystem.networkPressure) * networkResponse;
 
+    if (currentLevel === "level-two" && pressureShift.active) {
+        pressureSystem.networkPressure +=
+            Math.max(0, getPressureShiftOffset()) *
+            deltaSeconds;
+    }
+
     const openValveCount = networkControls.valves.filter(Boolean).length;
     pressureSystem.valveOpening = openValveCount / networkControls.valves.length * 0.82;
     pressureSystem.flowRate = pressureSystem.networkPressure *
@@ -1078,6 +1087,42 @@ function updatePressureSystem(deltaSeconds) {
     } else {
         pressureSystem.status = "STANDBY";
     }
+}
+
+function updateFailureState(deltaSeconds) {
+    if (!gameStarted || levelCompleted || levelFailed) {
+        return;
+    }
+
+    if (pressureSystem.networkPressure >
+        pressureSystem.maximumSafePressure) {
+        pressureSystem.failureSeconds += deltaSeconds;
+    } else {
+        pressureSystem.failureSeconds = 0;
+    }
+
+    if (pressureSystem.failureSeconds >=
+        pressureSystem.requiredFailureSeconds) {
+        triggerLevelFailure();
+    }
+}
+
+function triggerLevelFailure() {
+    levelFailed = true;
+    gameStarted = false;
+    gameMessage.classList.add("failed");
+    const title = gameMessage.querySelector("p");
+    const detail = gameMessage.querySelector("span");
+    title.textContent = "Network Failure";
+    detail.textContent =
+        "Pressure exceeded safe limits. Press X to restart instantly.";
+    levelTwoStatus.hidden = true;
+    victoryLevelTwoButton.hidden = true;
+    restartLevelButton.textContent =
+        currentLevel === "level-two"
+            ? "Restart Level 2"
+            : "Restart Level 1";
+    gameMessage.hidden = false;
 }
 
 function updateControls(deltaSeconds) {
@@ -1169,13 +1214,16 @@ function initializeLevelOne() {
     pressureSystem.valveOpening = 0.82;
     pressureSystem.machineOperating = false;
     pressureSystem.status = "STANDBY";
+    pressureSystem.failureSeconds = 0;
 
     levelOne.challengeIndex = 0;
     levelOne.rewindTargetReady = false;
     levelOne.rewindCompleted = false;
     levelOne.stabilizationSeconds = 0;
     levelCompleted = false;
+    levelFailed = false;
     selectedControlId = null;
+    gameMessage.classList.remove("failed");
     restartLevelButton.textContent = "Replay Level 1";
 }
 
@@ -1195,6 +1243,7 @@ function initializeLevelTwo() {
     pressureSystem.valveOpening = 0.82;
     pressureSystem.machineOperating = false;
     pressureSystem.status = "STANDBY";
+    pressureSystem.failureSeconds = 0;
 
     pressureShift.active = false;
     pressureShift.elapsed = 0;
@@ -1205,7 +1254,9 @@ function initializeLevelTwo() {
     pressureShift.componentTarget = null;
 
     levelCompleted = false;
+    levelFailed = false;
     selectedControlId = null;
+    gameMessage.classList.remove("failed");
     levelTwo.challengeIndex = 0;
     levelTwo.rewindTargetReady = false;
     levelTwo.rewindCompleted = false;
@@ -1242,6 +1293,7 @@ function updateLevelTwo(deltaSeconds) {
 
     if (levelTwo.challengeIndex >= levelTwo.challenges.length) {
         levelCompleted = true;
+        gameMessage.classList.remove("failed");
         const title = gameMessage.querySelector("p");
         const detail = gameMessage.querySelector("span");
         title.textContent = "Level 2 Complete";
@@ -1280,6 +1332,7 @@ function updateLevelOne(deltaSeconds) {
 
     if (levelOne.challengeIndex >= levelOne.challenges.length) {
         levelCompleted = true;
+        gameMessage.classList.remove("failed");
         const title = gameMessage.querySelector("p");
         const detail = gameMessage.querySelector("span");
         title.textContent = "Level 1 Complete";
@@ -1783,6 +1836,7 @@ function animate(time) {
     updateMovingBlockers(deltaSeconds);
     updatePressureShift(deltaSeconds);
     updatePressureSystem(deltaSeconds);
+    updateFailureState(deltaSeconds);
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
     updateLevelOne(deltaSeconds);
@@ -1815,25 +1869,34 @@ function startLevelTwo() {
     canvas.focus();
 }
 
-levelTwoButton.addEventListener("click", startLevelTwo);
-victoryLevelTwoButton.addEventListener("click", startLevelTwo);
-
-restartLevelButton.addEventListener("click", () => {
-    if (currentLevel === "level-two") {
-        startLevelTwo();
-        return;
-    }
-
+function restartCurrentLevel() {
     gameStarted = true;
-    initializeLevelOne();
+    if (currentLevel === "level-two") {
+        initializeLevelTwo();
+    } else {
+        initializeLevelOne();
+    }
     initializeObjectHistory(performance.now());
     initializeRewindEnergy();
     gameMessage.hidden = true;
     canvas.focus();
+}
+
+levelTwoButton.addEventListener("click", startLevelTwo);
+victoryLevelTwoButton.addEventListener("click", startLevelTwo);
+
+restartLevelButton.addEventListener("click", () => {
+    restartCurrentLevel();
 });
 
 window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === "x" && mainMenu.hidden && !event.repeat) {
+        restartCurrentLevel();
+        event.preventDefault();
+        return;
+    }
+
     if (key === "e") {
         if (!event.repeat && gameStarted) {
             const control = getNearestControl();
