@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Rewind Steam Networks</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game-shell">
+        <section class="game-stage" aria-label="2D Rewind Steam Networks game">
+            <canvas id="gameCanvas" width="800" height="600">
+                Your browser does not support the HTML5 Canvas element.
+            </canvas>
+
+            <div id="mainMenu" class="main-menu">
+                <div class="menu-content">
+                    <p class="eyebrow">An industrial time-bending adventure</p>
+                    <h1>2D Rewind<br><span>Steam Networks</span></h1>
+                    <p class="tagline">Restore the network. Reverse the flow. Save the city.</p>
+
+                    <button id="startButton" class="start-button" type="button">
+                        <span>Start Game</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+
+                    <section class="instructions" aria-labelledby="instructionsTitle">
+                        <h2 id="instructionsTitle">How to Play</h2>
+                        <div class="instruction-grid">
+                            <div>
+                                <span class="instruction-number">01</span>
+                                <p>Connect the steam pipes to restore the network.</p>
+                            </div>
+                            <div>
+                                <span class="instruction-number">02</span>
+                                <p>Rewind time to undo a move and find a new route.</p>
+                            </div>
+                            <div>
+                                <span class="instruction-number">03</span>
+                                <p>Keep the pressure stable until every station is online.</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <p class="menu-footer">Press Start to enter the steamworks</p>
+            </div>
+
+            <div id="gameMessage" class="game-message" hidden aria-live="polite">
+                <p>Steamworks Online</p>
+                <span>Gameplay begins in the next phase.</span>
+            </div>
+        </section>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>

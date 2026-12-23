@@ -1,0 +1,260 @@
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto+Mono:wght@400;600&display=swap");
+
+:root {
+    color-scheme: dark;
+    --coal: #121414;
+    --iron: #202424;
+    --steam: #e9e1d1;
+    --copper: #df7647;
+    --amber: #f3b35f;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    min-height: 100%;
+}
+
+body {
+    display: grid;
+    place-items: center;
+    overflow-x: hidden;
+    background:
+        radial-gradient(circle at 20% 20%, rgba(223, 118, 71, 0.16), transparent 28rem),
+        linear-gradient(135deg, #080a0a, #1d2423 55%, #0b0d0d);
+    color: var(--steam);
+    font-family: "Roboto Mono", monospace;
+}
+
+body::before {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    content: "";
+    opacity: 0.13;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+}
+
+.game-shell {
+    width: 100%;
+    padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.game-stage {
+    position: relative;
+    width: min(800px, 100%);
+    aspect-ratio: 4 / 3;
+    margin: auto;
+    overflow: hidden;
+    background: var(--coal);
+    border: 2px solid rgba(243, 179, 95, 0.38);
+    box-shadow:
+        0 0 0 8px rgba(0, 0, 0, 0.28),
+        0 24px 80px rgba(0, 0, 0, 0.65);
+}
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #101313;
+}
+
+.main-menu {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: clamp(1.25rem, 5vw, 3.5rem);
+    overflow-y: auto;
+    background:
+        linear-gradient(90deg, rgba(18, 20, 20, 0.98), rgba(18, 20, 20, 0.78)),
+        repeating-linear-gradient(115deg, transparent 0 80px, rgba(223, 118, 71, 0.08) 81px 82px);
+}
+
+.main-menu::before,
+.main-menu::after {
+    position: absolute;
+    border: 1px solid rgba(243, 179, 95, 0.18);
+    content: "";
+}
+
+.main-menu::before {
+    inset: 1.25rem;
+}
+
+.main-menu::after {
+    inset: 1.75rem;
+    border-color: rgba(233, 225, 209, 0.08);
+}
+
+.menu-content {
+    position: relative;
+    z-index: 1;
+    width: min(660px, 100%);
+    text-align: center;
+}
+
+.eyebrow {
+    margin: 0 0 0.55rem;
+    color: var(--amber);
+    font-size: clamp(0.64rem, 1.5vw, 0.78rem);
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+h1 {
+    margin: 0;
+    color: var(--steam);
+    font-family: "Oswald", sans-serif;
+    font-size: clamp(2.8rem, 9vw, 5.25rem);
+    font-weight: 700;
+    line-height: 0.88;
+    letter-spacing: -0.035em;
+    text-transform: uppercase;
+    text-shadow: 4px 4px 0 rgba(223, 118, 71, 0.18);
+}
+
+h1 span {
+    color: var(--copper);
+}
+
+.tagline {
+    margin: 1.15rem auto 1.5rem;
+    color: rgba(233, 225, 209, 0.68);
+    font-size: clamp(0.72rem, 1.8vw, 0.92rem);
+}
+
+.start-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.25rem;
+    min-width: 220px;
+    justify-content: space-between;
+    padding: 0.9rem 1.15rem 0.9rem 1.35rem;
+    border: 0;
+    border-left: 4px solid var(--amber);
+    background: var(--copper);
+    color: #fffaf2;
+    cursor: pointer;
+    font: 700 0.86rem "Roboto Mono", monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.start-button:hover,
+.start-button:focus-visible {
+    background: #ef8452;
+    box-shadow: 0 8px 28px rgba(223, 118, 71, 0.28);
+    transform: translateY(-2px);
+}
+
+.start-button:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+}
+
+.instructions {
+    margin-top: clamp(1.5rem, 4vw, 2.25rem);
+    padding-top: 1.15rem;
+    border-top: 1px solid rgba(233, 225, 209, 0.16);
+}
+
+.instructions h2 {
+    margin: 0 0 0.85rem;
+    color: var(--amber);
+    font: 600 0.72rem "Roboto Mono", monospace;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.instruction-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+    text-align: left;
+}
+
+.instruction-grid div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.55rem;
+}
+
+.instruction-number {
+    color: var(--copper);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.instruction-grid p {
+    margin: 0;
+    color: rgba(233, 225, 209, 0.66);
+    font-size: clamp(0.58rem, 1.4vw, 0.72rem);
+    line-height: 1.55;
+}
+
+.menu-footer {
+    position: absolute;
+    z-index: 1;
+    bottom: 0.65rem;
+    margin: 0;
+    color: rgba(233, 225, 209, 0.38);
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.game-message {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    background: rgba(18, 20, 20, 0.76);
+}
+
+.game-message p {
+    margin: 0 0 0.5rem;
+    color: var(--amber);
+    font: 700 clamp(1.8rem, 6vw, 3.5rem) "Oswald", sans-serif;
+    text-transform: uppercase;
+}
+
+.game-message span {
+    color: rgba(233, 225, 209, 0.68);
+    font-size: 0.72rem;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 560px) {
+    .game-stage {
+        aspect-ratio: auto;
+        min-height: calc(100vh - 1.5rem);
+    }
+
+    .main-menu {
+        padding: 2.25rem 1.25rem 2.75rem;
+    }
+
+    .instruction-grid {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .instruction-grid div {
+        grid-template-columns: 2rem 1fr;
+    }
+}
