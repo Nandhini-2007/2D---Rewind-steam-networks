@@ -65,6 +65,12 @@ const controlTargets = [
     { id: "switch", label: "Machine Switch", type: "switch", x: 394, y: 392 }
 ];
 
+const objectHistories = new Map(
+    controlTargets.map((control) => [control.id, []])
+);
+const historyLimit = 30;
+let lastHistorySampleTime = 0;
+
 const controlMessage = {
     text: "",
     until: 0
@@ -198,10 +204,10 @@ function drawPressureHud() {
 
     context.save();
     context.fillStyle = "rgba(9, 11, 11, 0.82)";
-    context.fillRect(24, 24, 184, 82);
+    context.fillRect(24, 24, 184, 104);
     context.strokeStyle = "rgba(243, 179, 95, 0.58)";
     context.lineWidth = 2;
-    context.strokeRect(24, 24, 184, 82);
+    context.strokeRect(24, 24, 184, 104);
 
     context.fillStyle = palette.steam;
     context.font = "600 11px 'Roboto Mono', monospace";
@@ -221,6 +227,16 @@ function drawPressureHud() {
     context.font = "600 10px 'Roboto Mono', monospace";
     context.textAlign = "right";
     context.fillText(`${Math.round(pressureSystem.networkPressure)} PSI`, 194, 48);
+
+    const snapshotCount = Array.from(objectHistories.values())
+        .reduce((total, history) => total + history.length, 0);
+    context.textAlign = "left";
+    context.fillStyle = "rgba(233, 225, 209, 0.62)";
+    context.fillText(
+        `HISTORY ${snapshotCount} SNAPSHOTS`,
+        38,
+        113
+    );
     context.restore();
 }
 
@@ -580,6 +596,68 @@ function updateControls(deltaSeconds) {
     }
 }
 
+function getControlState(control) {
+    if (control.type === "valve") {
+        return {
+            open: networkControls.valves[control.index]
+        };
+    }
+
+    if (control.type === "gear") {
+        return {
+            engaged: networkControls.gearEngaged,
+            angle: networkControls.gearAngle
+        };
+    }
+
+    return {
+        on: networkControls.switchOn
+    };
+}
+
+function recordObjectHistory(control, timestamp) {
+    const history = objectHistories.get(control.id);
+    if (!history) {
+        return;
+    }
+
+    history.push({
+        timestamp,
+        position: {
+            x: control.x,
+            y: control.y
+        },
+        state: getControlState(control)
+    });
+
+    if (history.length > historyLimit) {
+        history.shift();
+    }
+}
+
+function recordAllObjectHistory(timestamp) {
+    controlTargets.forEach((control) => {
+        recordObjectHistory(control, timestamp);
+    });
+}
+
+function initializeObjectHistory(timestamp) {
+    objectHistories.forEach((history) => {
+        history.length = 0;
+    });
+    lastHistorySampleTime = timestamp;
+    recordAllObjectHistory(timestamp);
+}
+
+function updateObjectHistory(timestamp) {
+    if (!gameStarted || timestamp - lastHistorySampleTime < 500) {
+        return;
+    }
+
+    lastHistorySampleTime = timestamp;
+    recordAllObjectHistory(timestamp);
+}
+
 function toggleControl(control) {
     if (control.type === "valve") {
         networkControls.valves[control.index] =
@@ -600,6 +678,7 @@ function toggleControl(control) {
     }
 
     controlMessage.until = performance.now() + 1600;
+    recordObjectHistory(control, performance.now());
 }
 
 function findControlAtPoint(x, y, radius = 52) {
@@ -892,6 +971,7 @@ function animate(time) {
     updatePlayer(deltaSeconds);
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
+    updateObjectHistory(time);
     drawFactory(time);
     window.requestAnimationFrame(animate);
 }
@@ -900,6 +980,7 @@ window.requestAnimationFrame(animate);
 
 startButton.addEventListener("click", () => {
     gameStarted = true;
+    initializeObjectHistory(performance.now());
     mainMenu.hidden = true;
     gameMessage.hidden = true;
     canvas.focus();
