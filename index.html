@@ -44,12 +44,21 @@
                     </section>
                 </div>
 
-                <p class="menu-footer">Press Start to enter the steamworks</p>
+                <p class="menu-footer">
+                    Press Start to enter the steamworks
+                    <span id="levelUnlockStatus">LEVEL 2 LOCKED</span>
+                </p>
             </div>
 
             <div id="gameMessage" class="game-message" hidden aria-live="polite">
                 <p>Level 1 — Starter Room</p>
                 <span>Restore the steam network using selective rewind.</span>
+                <strong id="levelTwoStatus" class="level-two-status" hidden>
+                    LEVEL 2 LOCKED
+                </strong>
+                <button id="restartLevelButton" class="victory-button" type="button">
+                    Replay Level 1
+                </button>
             </div>
         </section>
     </main>

@@ -215,6 +215,12 @@ h1 span {
     text-transform: uppercase;
 }
 
+.menu-footer span {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--amber);
+}
+
 .game-message {
     position: absolute;
     inset: 0;
@@ -234,6 +240,33 @@ h1 span {
 .game-message span {
     color: rgba(233, 225, 209, 0.68);
     font-size: 0.72rem;
+}
+
+.level-two-status {
+    display: block;
+    margin-top: 1rem;
+    color: var(--amber);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+}
+
+.victory-button {
+    margin-top: 1.25rem;
+    padding: 0.75rem 1.1rem;
+    border: 1px solid var(--amber);
+    background: rgba(223, 118, 71, 0.18);
+    color: var(--steam);
+    cursor: pointer;
+    font: 600 0.72rem "Roboto Mono", monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.victory-button:hover,
+.victory-button:focus-visible {
+    background: var(--copper);
+    outline: 2px solid var(--amber);
+    outline-offset: 3px;
 }
 
 [hidden] {

@@ -5,6 +5,9 @@ const context = canvas.getContext("2d");
 const mainMenu = document.getElementById("mainMenu");
 const startButton = document.getElementById("startButton");
 const gameMessage = document.getElementById("gameMessage");
+const restartLevelButton = document.getElementById("restartLevelButton");
+const levelTwoStatus = document.getElementById("levelTwoStatus");
+const levelUnlockStatus = document.getElementById("levelUnlockStatus");
 
 if (!context) {
     throw new Error("HTML5 Canvas 2D context is not supported.");
@@ -89,6 +92,9 @@ const controlMessage = {
 let gameStarted = false;
 let previousFrameTime = 0;
 let levelCompleted = false;
+let levelTwoUnlocked = false;
+
+const levelTwoStorageKey = "rewindSteamNetworks.levelTwoUnlocked";
 
 const pressureSystem = {
     boilerPressure: 0,
@@ -106,6 +112,8 @@ const levelOne = {
     challengeIndex: 0,
     rewindTargetReady: false,
     rewindCompleted: false,
+    stabilizationSeconds: 0,
+    requiredStabilizationSeconds: 3,
     challenges: [
         {
             text: "Turn on the Machine Switch",
@@ -124,8 +132,10 @@ const levelOne = {
             isComplete: () => levelOne.rewindCompleted
         },
         {
-            text: "Build pressure until the machine operates",
-            isComplete: () => pressureSystem.machineOperating
+            text: "Stabilize the machine for 3 seconds",
+            isComplete: () =>
+                levelOne.stabilizationSeconds >=
+                levelOne.requiredStabilizationSeconds
         }
     ]
 };
@@ -350,8 +360,18 @@ function getPuzzleProgress() {
 }
 
 function getCurrentChallengeText() {
-    return levelOne.challenges[levelOne.challengeIndex]?.text
-        || "LEVEL 1 COMPLETE";
+    const challenge = levelOne.challenges[levelOne.challengeIndex];
+    if (!challenge) {
+        return "LEVEL 1 COMPLETE";
+    }
+
+    if (levelOne.challengeIndex === 4) {
+        return `${challenge.text} (${levelOne.stabilizationSeconds.toFixed(1)} / ${
+            levelOne.requiredStabilizationSeconds
+        }S)`;
+    }
+
+    return challenge.text;
 }
 
 function drawObjectiveHud() {
@@ -726,6 +746,7 @@ function updatePressureSystem(deltaSeconds) {
         networkControls.switchOn &&
         networkControls.gearEngaged &&
         pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
+        pressureSystem.networkPressure <= pressureSystem.maximumSafePressure &&
         pressureSystem.flowRate >= 35;
 
     if (!networkControls.switchOn) {
@@ -834,16 +855,23 @@ function initializeLevelOne() {
     levelOne.challengeIndex = 0;
     levelOne.rewindTargetReady = false;
     levelOne.rewindCompleted = false;
+    levelOne.stabilizationSeconds = 0;
     levelCompleted = false;
     selectedControlId = null;
 }
 
-function updateLevelOne() {
+function updateLevelOne(deltaSeconds) {
     if (!gameStarted || levelCompleted) {
         return;
     }
 
     const challenge = levelOne.challenges[levelOne.challengeIndex];
+    if (levelOne.challengeIndex === 4) {
+        levelOne.stabilizationSeconds = pressureSystem.machineOperating
+            ? levelOne.stabilizationSeconds + deltaSeconds
+            : 0;
+    }
+
     if (!challenge || !challenge.isComplete()) {
         return;
     }
@@ -851,13 +879,15 @@ function updateLevelOne() {
     levelOne.challengeIndex += 1;
     levelOne.rewindTargetReady = false;
     levelOne.rewindCompleted = false;
+    levelOne.stabilizationSeconds = 0;
 
     if (levelOne.challengeIndex >= levelOne.challenges.length) {
         levelCompleted = true;
         const title = gameMessage.querySelector("p");
         const detail = gameMessage.querySelector("span");
         title.textContent = "Level 1 Complete";
-        detail.textContent = "Starter steam network restored.";
+        detail.textContent = "Starter steam network stabilized.";
+        unlockLevelTwo();
         gameMessage.hidden = false;
         return;
     }
@@ -866,6 +896,37 @@ function updateLevelOne() {
         levelOne.challenges[levelOne.challengeIndex].text
     }`;
     controlMessage.until = performance.now() + 2200;
+}
+
+function loadLevelTwoUnlock() {
+    try {
+        levelTwoUnlocked =
+            localStorage.getItem(levelTwoStorageKey) === "true";
+    } catch (error) {
+        console.warn("Could not read Level 2 unlock state.", error);
+    }
+
+    updateLevelUnlockFeedback();
+}
+
+function unlockLevelTwo() {
+    levelTwoUnlocked = true;
+    try {
+        localStorage.setItem(levelTwoStorageKey, "true");
+    } catch (error) {
+        console.warn("Could not save Level 2 unlock state.", error);
+    }
+
+    updateLevelUnlockFeedback();
+}
+
+function updateLevelUnlockFeedback() {
+    const statusText = levelTwoUnlocked
+        ? "LEVEL 2 UNLOCKED"
+        : "LEVEL 2 LOCKED";
+    levelUnlockStatus.textContent = statusText;
+    levelTwoStatus.textContent = statusText;
+    levelTwoStatus.hidden = !levelCompleted;
 }
 
 function updateRewindEnergy(deltaSeconds) {
@@ -1304,13 +1365,14 @@ function animate(time) {
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
-    updateLevelOne();
+    updateLevelOne(deltaSeconds);
     updateObjectHistory(time);
     drawFactory(time);
     window.requestAnimationFrame(animate);
 }
 
 window.requestAnimationFrame(animate);
+loadLevelTwoUnlock();
 
 startButton.addEventListener("click", () => {
     gameStarted = true;
@@ -1318,6 +1380,15 @@ startButton.addEventListener("click", () => {
     initializeObjectHistory(performance.now());
     initializeRewindEnergy();
     mainMenu.hidden = true;
+    gameMessage.hidden = true;
+    canvas.focus();
+});
+
+restartLevelButton.addEventListener("click", () => {
+    gameStarted = true;
+    initializeLevelOne();
+    initializeObjectHistory(performance.now());
+    initializeRewindEnergy();
     gameMessage.hidden = true;
     canvas.focus();
 });
