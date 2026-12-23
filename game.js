@@ -72,6 +72,15 @@ const historyLimit = 30;
 let lastHistorySampleTime = 0;
 let selectedControlId = null;
 
+const rewindEnergy = {
+    maximum: 100,
+    current: 100,
+    cost: 25,
+    rechargeRate: 8,
+    cooldownDuration: 1500,
+    cooldownUntil: 0
+};
+
 const controlMessage = {
     text: "",
     until: 0
@@ -238,6 +247,56 @@ function drawPressureHud() {
         38,
         113
     );
+    context.restore();
+}
+
+function drawRewindHud(time) {
+    const cooldownRemaining = Math.max(0, rewindEnergy.cooldownUntil - time);
+    const status = cooldownRemaining > 0
+        ? `COOLDOWN ${(cooldownRemaining / 1000).toFixed(1)}S`
+        : rewindEnergy.current < rewindEnergy.cost
+            ? "EMPTY"
+            : "READY";
+    const statusColor = status === "READY"
+        ? "#76d17d"
+        : status === "EMPTY"
+            ? "#ef5f52"
+            : palette.brass;
+
+    context.save();
+    context.fillStyle = "rgba(9, 11, 11, 0.82)";
+    context.fillRect(592, 24, 184, 104);
+    context.strokeStyle = "rgba(243, 179, 95, 0.58)";
+    context.lineWidth = 2;
+    context.strokeRect(592, 24, 184, 104);
+
+    context.fillStyle = palette.steam;
+    context.font = "600 11px 'Roboto Mono', monospace";
+    context.fillText("REWIND ENERGY", 606, 48);
+
+    context.fillStyle = palette.brass;
+    context.fillRect(606, 58, 156, 10);
+    context.fillStyle = statusColor;
+    context.fillRect(606, 58,
+        rewindEnergy.current / rewindEnergy.maximum * 156, 10);
+
+    context.fillStyle = palette.steam;
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.textAlign = "right";
+    context.fillText(
+        `${Math.ceil(rewindEnergy.current)} / ${rewindEnergy.maximum}`,
+        762,
+        48
+    );
+
+    context.textAlign = "left";
+    context.fillStyle = statusColor;
+    context.font = "700 13px 'Roboto Mono', monospace";
+    context.fillText(status, 606, 92);
+
+    context.fillStyle = "rgba(233, 225, 209, 0.62)";
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.fillText(`COST ${rewindEnergy.cost}`, 606, 113);
     context.restore();
 }
 
@@ -659,6 +718,22 @@ function updateObjectHistory(timestamp) {
     recordAllObjectHistory(timestamp);
 }
 
+function initializeRewindEnergy() {
+    rewindEnergy.current = rewindEnergy.maximum;
+    rewindEnergy.cooldownUntil = 0;
+}
+
+function updateRewindEnergy(deltaSeconds) {
+    if (!gameStarted) {
+        return;
+    }
+
+    rewindEnergy.current = Math.min(
+        rewindEnergy.maximum,
+        rewindEnergy.current + rewindEnergy.rechargeRate * deltaSeconds
+    );
+}
+
 function toggleControl(control) {
     selectedControlId = control.id;
 
@@ -723,6 +798,19 @@ function rewindSelectedControl() {
         return;
     }
 
+    const now = performance.now();
+    if (now < rewindEnergy.cooldownUntil) {
+        controlMessage.text = "REWIND COOLDOWN";
+        controlMessage.until = now + 1600;
+        return;
+    }
+
+    if (rewindEnergy.current < rewindEnergy.cost) {
+        controlMessage.text = "NOT ENOUGH REWIND ENERGY";
+        controlMessage.until = now + 1600;
+        return;
+    }
+
     const currentState = history[history.length - 1].state;
     let rewindIndex = history.length - 2;
 
@@ -740,8 +828,10 @@ function rewindSelectedControl() {
     const previousSnapshot = history[rewindIndex];
     history.splice(rewindIndex + 1);
     applyControlState(control, previousSnapshot.state);
+    rewindEnergy.current -= rewindEnergy.cost;
+    rewindEnergy.cooldownUntil = now + rewindEnergy.cooldownDuration;
     controlMessage.text = `${control.label}: RECENT ACTION REWOUND`;
-    controlMessage.until = performance.now() + 1600;
+    controlMessage.until = now + 1600;
 }
 
 function findControlAtPoint(x, y, radius = 52) {
@@ -1045,6 +1135,7 @@ function drawFactory(time = 0) {
 
     drawSteam(time);
     drawPressureHud();
+    drawRewindHud(time);
     drawControlSelection(time);
     drawControlFeedback(time);
     drawMouseTarget(time);
@@ -1060,6 +1151,7 @@ function animate(time) {
     updatePlayer(deltaSeconds);
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
+    updateRewindEnergy(deltaSeconds);
     updateObjectHistory(time);
     drawFactory(time);
     window.requestAnimationFrame(animate);
@@ -1070,6 +1162,7 @@ window.requestAnimationFrame(animate);
 startButton.addEventListener("click", () => {
     gameStarted = true;
     initializeObjectHistory(performance.now());
+    initializeRewindEnergy();
     mainMenu.hidden = true;
     gameMessage.hidden = true;
     canvas.focus();
