@@ -44,6 +44,12 @@ const movementKeyNames = new Set([
     "s"
 ]);
 
+const mouseTarget = {
+    active: false,
+    x: player.x,
+    y: player.y
+};
+
 let gameStarted = false;
 let previousFrameTime = 0;
 
@@ -336,6 +342,19 @@ function updatePlayer(deltaSeconds) {
         vertical += 1;
     }
 
+    if (horizontal === 0 && vertical === 0 && mouseTarget.active) {
+        const targetX = mouseTarget.x - player.x;
+        const targetY = mouseTarget.y - player.y;
+        const distance = Math.hypot(targetX, targetY);
+
+        if (distance <= 4) {
+            mouseTarget.active = false;
+        } else {
+            horizontal = targetX / distance;
+            vertical = targetY / distance;
+        }
+    }
+
     player.moving = horizontal !== 0 || vertical !== 0;
 
     if (player.moving) {
@@ -354,6 +373,32 @@ function updatePlayer(deltaSeconds) {
 
     player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
     player.y = Math.max(448, Math.min(546, player.y));
+}
+
+function drawMouseTarget(time) {
+    if (!mouseTarget.active || !gameStarted) {
+        return;
+    }
+
+    const pulse = 8 + Math.sin(time * 0.006) * 3;
+    context.save();
+    context.translate(mouseTarget.x, mouseTarget.y);
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, 0, pulse, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(-pulse - 5, 0);
+    context.lineTo(-pulse + 5, 0);
+    context.moveTo(pulse - 5, 0);
+    context.lineTo(pulse + 5, 0);
+    context.moveTo(0, -pulse - 5);
+    context.lineTo(0, -pulse + 5);
+    context.moveTo(0, pulse - 5);
+    context.lineTo(0, pulse + 5);
+    context.stroke();
+    context.restore();
 }
 
 function drawPlayer(time) {
@@ -480,6 +525,7 @@ function drawFactory(time = 0) {
     }
 
     drawSteam(time);
+    drawMouseTarget(time);
     drawPlayer(time);
 }
 
@@ -510,6 +556,7 @@ window.addEventListener("keydown", (event) => {
     }
 
     event.preventDefault();
+    mouseTarget.active = false;
     movementKeys.add(key);
 });
 
@@ -520,4 +567,23 @@ window.addEventListener("keyup", (event) => {
 
 window.addEventListener("blur", () => {
     movementKeys.clear();
+    mouseTarget.active = false;
+});
+
+canvas.addEventListener("pointerdown", (event) => {
+    if (!gameStarted) {
+        return;
+    }
+
+    const bounds = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / bounds.width;
+    const scaleY = canvas.height / bounds.height;
+
+    mouseTarget.x = Math.max(24, Math.min(canvas.width - 24,
+        (event.clientX - bounds.left) * scaleX));
+    mouseTarget.y = Math.max(448, Math.min(546,
+        (event.clientY - bounds.top) * scaleY));
+    mouseTarget.active = true;
+    movementKeys.clear();
+    canvas.focus();
 });
