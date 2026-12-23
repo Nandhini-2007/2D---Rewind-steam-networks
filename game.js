@@ -300,6 +300,128 @@ function drawMachine(x, y) {
     context.restore();
 }
 
+function drawValve(x, y, rotation = 0) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+
+    context.fillStyle = palette.shadow;
+    context.fillRect(-17, -8, 34, 16);
+    context.fillStyle = palette.copper;
+    context.fillRect(-12, -12, 24, 24);
+
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(0, -12);
+    context.lineTo(0, -35);
+    context.stroke();
+
+    context.fillStyle = palette.copperLight;
+    context.beginPath();
+    context.moveTo(0, -45);
+    context.lineTo(17, -30);
+    context.lineTo(7, -17);
+    context.lineTo(-7, -17);
+    context.lineTo(-17, -30);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = palette.shadow;
+    context.lineWidth = 3;
+    context.stroke();
+
+    context.fillStyle = palette.brass;
+    context.beginPath();
+    context.arc(0, -31, 5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+}
+
+function drawPressureGauge(x, y) {
+    context.save();
+    context.translate(x, y);
+
+    context.strokeStyle = palette.shadow;
+    context.lineWidth = 8;
+    context.beginPath();
+    context.moveTo(0, 20);
+    context.lineTo(0, 38);
+    context.stroke();
+
+    context.fillStyle = palette.brass;
+    context.beginPath();
+    context.arc(0, 0, 24, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.shadow;
+    context.lineWidth = 4;
+    context.stroke();
+
+    context.fillStyle = "#f1d8a2";
+    context.beginPath();
+    context.arc(0, 0, 17, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = palette.copper;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(11, -9);
+    context.stroke();
+
+    context.fillStyle = palette.shadow;
+    context.beginPath();
+    context.arc(0, 0, 3, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+}
+
+function drawPipeHub(x, y) {
+    context.save();
+    context.translate(x, y);
+    context.fillStyle = palette.shadow;
+    context.beginPath();
+    context.arc(0, 0, 22, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = palette.copper;
+    context.beginPath();
+    context.arc(0, 0, 15, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(0, 0, 8, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+}
+
+function drawNetwork(time) {
+    drawPipe(82, 248, 636);
+    drawPipe(155, 248, 110, false);
+    drawPipe(642, 248, 110, false);
+    drawPipe(400, 248, 150, false);
+    drawPipe(290, 330, 300);
+
+    drawPipeHub(155, 248);
+    drawPipeHub(400, 248);
+    drawPipeHub(642, 248);
+    drawPipeHub(400, 330);
+
+    drawValve(285, 248, Math.PI / 2);
+    drawValve(526, 248, Math.PI / 2);
+    drawValve(400, 330, 0);
+    drawPressureGauge(400, 205);
+
+    context.save();
+    context.fillStyle = "rgba(243, 179, 95, 0.72)";
+    const flowOffset = (time * 0.08) % 110;
+    for (let x = 92 + flowOffset; x < 710; x += 110) {
+        context.beginPath();
+        context.arc(x, 248, 3, 0, Math.PI * 2);
+        context.fill();
+    }
+    context.restore();
+}
+
 function drawSteam(time) {
     context.save();
     context.fillStyle = "rgba(231, 224, 207, 0.16)";
@@ -495,10 +617,7 @@ function drawFactory(time = 0) {
     drawWindow(42, 48, 118, 142);
     drawWindow(640, 42, 118, 142);
 
-    drawPipe(0, 248, 800);
-    drawPipe(165, 224, 224, false);
-    drawPipe(632, 198, 286, false);
-    drawPipe(290, 330, 300);
+    drawNetwork(time);
 
     drawPlatform(42, 425, 716);
     drawBoiler(155, 310, 1);
