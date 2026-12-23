@@ -88,6 +88,7 @@ const controlMessage = {
 
 let gameStarted = false;
 let previousFrameTime = 0;
+let levelCompleted = false;
 
 const pressureSystem = {
     boilerPressure: 0,
@@ -99,6 +100,34 @@ const pressureSystem = {
     valveOpening: 0.82,
     machineOperating: false,
     status: "STANDBY"
+};
+
+const levelOne = {
+    challengeIndex: 0,
+    rewindTargetReady: false,
+    rewindCompleted: false,
+    challenges: [
+        {
+            text: "Turn on the Machine Switch",
+            isComplete: () => networkControls.switchOn
+        },
+        {
+            text: "Open Valve A",
+            isComplete: () => networkControls.valves[0]
+        },
+        {
+            text: "Open Valve C",
+            isComplete: () => networkControls.valves[2]
+        },
+        {
+            text: "Close Valve B, then rewind it",
+            isComplete: () => levelOne.rewindCompleted
+        },
+        {
+            text: "Build pressure until the machine operates",
+            isComplete: () => pressureSystem.machineOperating
+        }
+    ]
 };
 
 function roundedRect(x, y, width, height, radius) {
@@ -314,17 +343,15 @@ function getControlStateText(control) {
 }
 
 function getPuzzleProgress() {
-    const conditions = [
-        ...networkControls.valves,
-        networkControls.gearEngaged,
-        networkControls.switchOn,
-        pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure
-    ];
-
     return {
-        completed: conditions.filter(Boolean).length,
-        total: conditions.length
+        completed: levelOne.challengeIndex,
+        total: levelOne.challenges.length
     };
+}
+
+function getCurrentChallengeText() {
+    return levelOne.challenges[levelOne.challengeIndex]?.text
+        || "LEVEL 1 COMPLETE";
 }
 
 function drawObjectiveHud() {
@@ -337,30 +364,33 @@ function drawObjectiveHud() {
 
     context.save();
     context.fillStyle = "rgba(9, 11, 11, 0.82)";
-    context.fillRect(224, 24, 352, 104);
+    context.fillRect(224, 24, 352, 132);
     context.strokeStyle = "rgba(243, 179, 95, 0.58)";
     context.lineWidth = 2;
-    context.strokeRect(224, 24, 352, 104);
+    context.strokeRect(224, 24, 352, 132);
 
     context.fillStyle = palette.steam;
     context.font = "600 11px 'Roboto Mono', monospace";
-    context.fillText("OBJECTIVE STATUS", 238, 48);
+    context.fillText("LEVEL 1 — STARTER ROOM", 238, 48);
 
     context.fillStyle = palette.brass;
     context.font = "600 10px 'Roboto Mono', monospace";
     context.fillText(selectedText, 238, 72);
 
+    context.fillStyle = palette.steam;
+    context.fillText(`CHALLENGE: ${getCurrentChallengeText()}`, 238, 92);
+
     context.fillStyle = palette.brass;
-    context.fillRect(238, 86, 324, 10);
+    context.fillRect(238, 106, 324, 10);
     context.fillStyle = progressRatio === 1 ? "#76d17d" : palette.copper;
-    context.fillRect(238, 86, 324 * progressRatio, 10);
+    context.fillRect(238, 106, 324 * progressRatio, 10);
 
     context.fillStyle = "rgba(233, 225, 209, 0.62)";
     context.font = "600 10px 'Roboto Mono', monospace";
     context.fillText(
         `PUZZLE PROGRESS ${progress.completed} / ${progress.total}`,
         238,
-        113
+        133
     );
     context.restore();
 }
@@ -788,6 +818,56 @@ function initializeRewindEnergy() {
     rewindEnergy.cooldownUntil = 0;
 }
 
+function initializeLevelOne() {
+    networkControls.valves = [false, true, false];
+    networkControls.gearEngaged = true;
+    networkControls.switchOn = false;
+    networkControls.gearAngle = 0;
+
+    pressureSystem.boilerPressure = 0;
+    pressureSystem.networkPressure = 0;
+    pressureSystem.flowRate = 0;
+    pressureSystem.valveOpening = 0.82;
+    pressureSystem.machineOperating = false;
+    pressureSystem.status = "STANDBY";
+
+    levelOne.challengeIndex = 0;
+    levelOne.rewindTargetReady = false;
+    levelOne.rewindCompleted = false;
+    levelCompleted = false;
+    selectedControlId = null;
+}
+
+function updateLevelOne() {
+    if (!gameStarted || levelCompleted) {
+        return;
+    }
+
+    const challenge = levelOne.challenges[levelOne.challengeIndex];
+    if (!challenge || !challenge.isComplete()) {
+        return;
+    }
+
+    levelOne.challengeIndex += 1;
+    levelOne.rewindTargetReady = false;
+    levelOne.rewindCompleted = false;
+
+    if (levelOne.challengeIndex >= levelOne.challenges.length) {
+        levelCompleted = true;
+        const title = gameMessage.querySelector("p");
+        const detail = gameMessage.querySelector("span");
+        title.textContent = "Level 1 Complete";
+        detail.textContent = "Starter steam network restored.";
+        gameMessage.hidden = false;
+        return;
+    }
+
+    controlMessage.text = `CHALLENGE ${levelOne.challengeIndex + 1}: ${
+        levelOne.challenges[levelOne.challengeIndex].text
+    }`;
+    controlMessage.until = performance.now() + 2200;
+}
+
 function updateRewindEnergy(deltaSeconds) {
     if (!gameStarted) {
         return;
@@ -818,6 +898,11 @@ function toggleControl(control) {
         controlMessage.text = `Machine Switch: ${
             networkControls.switchOn ? "ON" : "OFF"
         }`;
+    }
+
+    if (levelOne.challengeIndex === 3 && control.id === "valve-b") {
+        levelOne.rewindTargetReady = !networkControls.valves[control.index];
+        levelOne.rewindCompleted = false;
     }
 
     controlMessage.until = performance.now() + 1600;
@@ -893,6 +978,11 @@ function rewindSelectedControl() {
     const previousSnapshot = history[rewindIndex];
     history.splice(rewindIndex + 1);
     applyControlState(control, previousSnapshot.state);
+    if (levelOne.challengeIndex === 3 &&
+        control.id === "valve-b" &&
+        levelOne.rewindTargetReady) {
+        levelOne.rewindCompleted = true;
+    }
     rewindEnergy.current -= rewindEnergy.cost;
     rewindEnergy.cooldownUntil = now + rewindEnergy.cooldownDuration;
     controlMessage.text = `${control.label}: RECENT ACTION REWOUND`;
@@ -1214,6 +1304,7 @@ function animate(time) {
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
+    updateLevelOne();
     updateObjectHistory(time);
     drawFactory(time);
     window.requestAnimationFrame(animate);
@@ -1223,6 +1314,7 @@ window.requestAnimationFrame(animate);
 
 startButton.addEventListener("click", () => {
     gameStarted = true;
+    initializeLevelOne();
     initializeObjectHistory(performance.now());
     initializeRewindEnergy();
     mainMenu.hidden = true;
