@@ -84,6 +84,33 @@ const levelTwoControlTargets = [
 let controlTargets = levelOneControlTargets;
 let currentLevel = "level-one";
 
+const movingBlockers = [
+    {
+        axis: "horizontal",
+        x: 300,
+        y: 392,
+        width: 46,
+        height: 38,
+        min: 300,
+        max: 500,
+        speed: 75,
+        direction: 1,
+        blocking: false
+    },
+    {
+        axis: "vertical",
+        x: 394,
+        y: 345,
+        width: 38,
+        height: 46,
+        min: 345,
+        max: 520,
+        speed: 65,
+        direction: -1,
+        blocking: false
+    }
+];
+
 const objectHistories = new Map(
     [...levelOneControlTargets, ...levelTwoControlTargets]
         .map((control) => [control.id, []])
@@ -386,7 +413,9 @@ function getPuzzleProgress() {
 
 function getCurrentChallengeText() {
     if (currentLevel === "level-two") {
-        return "Open all valves to connect the expanded network";
+        return movingBlockers.some((blocker) => blocker.blocking)
+            ? "BLOCKER ACTIVE: Keep machine connection clear"
+            : "Open all valves to connect the expanded network";
     }
 
     const challenge = levelOne.challenges[levelOne.challengeIndex];
@@ -803,6 +832,92 @@ function drawLevelTwoNetwork(time) {
     context.restore();
 }
 
+function drawMovingBlockers() {
+    if (currentLevel !== "level-two") {
+        return;
+    }
+
+    movingBlockers.forEach((blocker) => {
+        context.save();
+        context.translate(blocker.x, blocker.y);
+        context.fillStyle = blocker.blocking ? "#ef5f52" : palette.copper;
+        context.strokeStyle = palette.shadow;
+        context.lineWidth = 4;
+        context.fillRect(
+            -blocker.width / 2,
+            -blocker.height / 2,
+            blocker.width,
+            blocker.height
+        );
+        context.strokeRect(
+            -blocker.width / 2,
+            -blocker.height / 2,
+            blocker.width,
+            blocker.height
+        );
+
+        context.strokeStyle = palette.brass;
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(-blocker.width / 3, -blocker.height / 3);
+        context.lineTo(blocker.width / 3, blocker.height / 3);
+        context.moveTo(blocker.width / 3, -blocker.height / 3);
+        context.lineTo(-blocker.width / 3, blocker.height / 3);
+        context.stroke();
+        context.restore();
+    });
+}
+
+function blockerTouchesMachine(blocker) {
+    const machineX = 394;
+    const machineY = 392;
+    const machineRadius = 24;
+    const nearestX = Math.max(
+        blocker.x - blocker.width / 2,
+        Math.min(machineX, blocker.x + blocker.width / 2)
+    );
+    const nearestY = Math.max(
+        blocker.y - blocker.height / 2,
+        Math.min(machineY, blocker.y + blocker.height / 2)
+    );
+
+    return Math.hypot(machineX - nearestX, machineY - nearestY)
+        <= machineRadius;
+}
+
+function updateMovingBlockers(deltaSeconds) {
+    if (currentLevel !== "level-two" || !gameStarted) {
+        movingBlockers.forEach((blocker) => {
+            blocker.blocking = false;
+        });
+        return;
+    }
+
+    movingBlockers.forEach((blocker) => {
+        const position = blocker.axis === "horizontal"
+            ? blocker.x
+            : blocker.y;
+        let nextPosition = position + blocker.speed *
+            blocker.direction * deltaSeconds;
+
+        if (nextPosition >= blocker.max) {
+            nextPosition = blocker.max;
+            blocker.direction = -1;
+        } else if (nextPosition <= blocker.min) {
+            nextPosition = blocker.min;
+            blocker.direction = 1;
+        }
+
+        if (blocker.axis === "horizontal") {
+            blocker.x = nextPosition;
+        } else {
+            blocker.y = nextPosition;
+        }
+
+        blocker.blocking = blockerTouchesMachine(blocker);
+    });
+}
+
 function updatePressureSystem(deltaSeconds) {
     if (!gameStarted) {
         return;
@@ -831,11 +946,15 @@ function updatePressureSystem(deltaSeconds) {
         networkControls.switchOn &&
         networkControls.gearEngaged &&
         valvesConnected &&
+        !movingBlockers.some((blocker) => blocker.blocking) &&
         pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
         pressureSystem.networkPressure <= pressureSystem.maximumSafePressure &&
         pressureSystem.flowRate >= 35;
 
-    if (!networkControls.switchOn) {
+    if (currentLevel === "level-two" &&
+        movingBlockers.some((blocker) => blocker.blocking)) {
+        pressureSystem.status = "BLOCKER ACTIVE";
+    } else if (!networkControls.switchOn) {
         pressureSystem.status = "SWITCH OFF";
     } else if (!networkControls.gearEngaged) {
         pressureSystem.status = "GEAR OFF";
@@ -969,6 +1088,13 @@ function initializeLevelTwo() {
 
     levelCompleted = false;
     selectedControlId = null;
+    movingBlockers[0].x = 300;
+    movingBlockers[0].direction = 1;
+    movingBlockers[1].y = 345;
+    movingBlockers[1].direction = -1;
+    movingBlockers.forEach((blocker) => {
+        blocker.blocking = false;
+    });
 }
 
 function updateLevelOne(deltaSeconds) {
@@ -1431,6 +1557,7 @@ function drawFactory(time = 0) {
     drawWindow(640, 42, 118, 142);
 
     drawNetwork(time);
+    drawMovingBlockers();
 
     drawPlatform(42, 425, 716);
     drawBoiler(155, 310, 1);
@@ -1478,6 +1605,7 @@ function animate(time) {
     previousFrameTime = time;
 
     updatePlayer(deltaSeconds);
+    updateMovingBlockers(deltaSeconds);
     updatePressureSystem(deltaSeconds);
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
