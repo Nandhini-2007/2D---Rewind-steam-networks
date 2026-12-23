@@ -53,6 +53,18 @@ const mouseTarget = {
 let gameStarted = false;
 let previousFrameTime = 0;
 
+const pressureSystem = {
+    boilerPressure: 0,
+    networkPressure: 0,
+    flowRate: 0,
+    targetPressure: 78,
+    minimumOperatingPressure: 55,
+    maximumSafePressure: 92,
+    valveOpening: 0.82,
+    machineOperating: false,
+    status: "STANDBY"
+};
+
 function roundedRect(x, y, width, height, radius) {
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -157,6 +169,41 @@ function drawPipe(x, y, length, horizontal = true) {
     context.restore();
 }
 
+function drawPressureHud() {
+    const statusColor = pressureSystem.status === "OPERATING"
+        ? "#76d17d"
+        : pressureSystem.status === "OVERPRESSURE"
+            ? "#ef5f52"
+            : palette.brass;
+
+    context.save();
+    context.fillStyle = "rgba(9, 11, 11, 0.82)";
+    context.fillRect(24, 24, 184, 82);
+    context.strokeStyle = "rgba(243, 179, 95, 0.58)";
+    context.lineWidth = 2;
+    context.strokeRect(24, 24, 184, 82);
+
+    context.fillStyle = palette.steam;
+    context.font = "600 11px 'Roboto Mono', monospace";
+    context.fillText("STEAM PRESSURE", 38, 48);
+
+    context.fillStyle = statusColor;
+    context.font = "700 13px 'Roboto Mono', monospace";
+    context.fillText(pressureSystem.status, 38, 92);
+
+    context.fillStyle = palette.brass;
+    context.fillRect(38, 58, 156, 10);
+    context.fillStyle = statusColor;
+    context.fillRect(38, 58,
+        Math.max(0, Math.min(156, pressureSystem.networkPressure * 1.56)), 10);
+
+    context.fillStyle = palette.steam;
+    context.font = "600 10px 'Roboto Mono', monospace";
+    context.textAlign = "right";
+    context.fillText(`${Math.round(pressureSystem.networkPressure)} PSI`, 194, 48);
+    context.restore();
+}
+
 function drawBoiler(x, y, scale = 1) {
     context.save();
     context.translate(x, y);
@@ -167,6 +214,7 @@ function drawBoiler(x, y, scale = 1) {
     context.fillStyle = palette.iron;
     roundedRect(-50, -40, 100, 155, 48);
     context.fill();
+
     context.strokeStyle = palette.ironLight;
     context.lineWidth = 5;
     context.stroke();
@@ -274,7 +322,7 @@ function drawPlatform(x, y, width) {
     }
 }
 
-function drawMachine(x, y) {
+function drawMachine(x, y, operating = false) {
     context.save();
     context.translate(x, y);
     context.fillStyle = palette.iron;
@@ -293,6 +341,21 @@ function drawMachine(x, y) {
     context.arc(-42, 0, 10, 0, Math.PI * 2);
     context.arc(42, 0, 10, 0, Math.PI * 2);
     context.fill();
+
+    context.fillStyle = operating ? "#76d17d" : "#8c3f35";
+    context.beginPath();
+    context.arc(54, -20, 6, 0, Math.PI * 2);
+    context.fill();
+
+    if (operating) {
+        context.shadowColor = "#76d17d";
+        context.shadowBlur = 12;
+        context.fillStyle = "#76d17d";
+        context.beginPath();
+        context.arc(54, -20, 4, 0, Math.PI * 2);
+        context.fill();
+        context.shadowBlur = 0;
+    }
 
     context.fillStyle = palette.ironLight;
     context.fillRect(-10, -58, 20, 24);
@@ -337,7 +400,7 @@ function drawValve(x, y, rotation = 0) {
     context.restore();
 }
 
-function drawPressureGauge(x, y) {
+function drawPressureGauge(x, y, pressure = 0) {
     context.save();
     context.translate(x, y);
 
@@ -361,11 +424,13 @@ function drawPressureGauge(x, y) {
     context.arc(0, 0, 17, 0, Math.PI * 2);
     context.fill();
 
+    const pressureRatio = Math.max(0, Math.min(1, pressure / 100));
+    const needleAngle = (135 - pressureRatio * 90) * Math.PI / 180;
     context.strokeStyle = palette.copper;
     context.lineWidth = 3;
     context.beginPath();
     context.moveTo(0, 0);
-    context.lineTo(11, -9);
+    context.lineTo(Math.cos(needleAngle) * 12, Math.sin(needleAngle) * 12);
     context.stroke();
 
     context.fillStyle = palette.shadow;
@@ -409,17 +474,52 @@ function drawNetwork(time) {
     drawValve(285, 248, Math.PI / 2);
     drawValve(526, 248, Math.PI / 2);
     drawValve(400, 330, 0);
-    drawPressureGauge(400, 205);
+    drawPressureGauge(400, 205, pressureSystem.networkPressure);
 
     context.save();
-    context.fillStyle = "rgba(243, 179, 95, 0.72)";
-    const flowOffset = (time * 0.08) % 110;
+    context.fillStyle = pressureSystem.machineOperating
+        ? "rgba(243, 179, 95, 0.82)"
+        : "rgba(233, 225, 209, 0.24)";
+    const flowOffset = (time * (0.03 + pressureSystem.flowRate * 0.0014)) % 110;
     for (let x = 92 + flowOffset; x < 710; x += 110) {
         context.beginPath();
-        context.arc(x, 248, 3, 0, Math.PI * 2);
+        context.arc(x, 248, pressureSystem.machineOperating ? 3 : 2, 0, Math.PI * 2);
         context.fill();
     }
     context.restore();
+}
+
+function updatePressureSystem(deltaSeconds) {
+    if (!gameStarted) {
+        return;
+    }
+
+    const pressureRise = 14 * deltaSeconds;
+    pressureSystem.boilerPressure = Math.min(
+        pressureSystem.targetPressure,
+        pressureSystem.boilerPressure + pressureRise
+    );
+
+    const networkResponse = Math.min(1, deltaSeconds * 1.8);
+    pressureSystem.networkPressure +=
+        (pressureSystem.boilerPressure - pressureSystem.networkPressure) * networkResponse;
+
+    pressureSystem.flowRate = pressureSystem.networkPressure *
+        pressureSystem.valveOpening;
+
+    pressureSystem.machineOperating =
+        pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
+        pressureSystem.flowRate >= 35;
+
+    if (pressureSystem.networkPressure >= pressureSystem.maximumSafePressure) {
+        pressureSystem.status = "OVERPRESSURE";
+    } else if (pressureSystem.machineOperating) {
+        pressureSystem.status = "OPERATING";
+    } else if (pressureSystem.networkPressure > 0) {
+        pressureSystem.status = "BUILDING";
+    } else {
+        pressureSystem.status = "STANDBY";
+    }
 }
 
 function drawSteam(time) {
@@ -622,7 +722,7 @@ function drawFactory(time = 0) {
     drawPlatform(42, 425, 716);
     drawBoiler(155, 310, 1);
     drawBoiler(642, 314, 1);
-    drawMachine(394, 392);
+    drawMachine(394, 392, pressureSystem.machineOperating);
 
     drawGear(343, 478, 54, 14, time * 0.00025);
     drawGear(478, 478, 42, 12, -time * 0.00034);
@@ -644,6 +744,7 @@ function drawFactory(time = 0) {
     }
 
     drawSteam(time);
+    drawPressureHud();
     drawMouseTarget(time);
     drawPlayer(time);
 }
@@ -655,6 +756,7 @@ function animate(time) {
     previousFrameTime = time;
 
     updatePlayer(deltaSeconds);
+    updatePressureSystem(deltaSeconds);
     drawFactory(time);
     window.requestAnimationFrame(animate);
 }
