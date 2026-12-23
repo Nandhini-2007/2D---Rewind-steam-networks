@@ -70,6 +70,7 @@ const objectHistories = new Map(
 );
 const historyLimit = 30;
 let lastHistorySampleTime = 0;
+let selectedControlId = null;
 
 const controlMessage = {
     text: "",
@@ -659,6 +660,8 @@ function updateObjectHistory(timestamp) {
 }
 
 function toggleControl(control) {
+    selectedControlId = control.id;
+
     if (control.type === "valve") {
         networkControls.valves[control.index] =
             !networkControls.valves[control.index];
@@ -679,6 +682,66 @@ function toggleControl(control) {
 
     controlMessage.until = performance.now() + 1600;
     recordObjectHistory(control, performance.now());
+}
+
+function applyControlState(control, state) {
+    if (control.type === "valve") {
+        networkControls.valves[control.index] = state.open;
+    } else if (control.type === "gear") {
+        networkControls.gearEngaged = state.engaged;
+        networkControls.gearAngle = state.angle;
+    } else {
+        networkControls.switchOn = state.on;
+    }
+}
+
+function controlActionsMatch(control, firstState, secondState) {
+    if (control.type === "valve") {
+        return firstState.open === secondState.open;
+    }
+
+    if (control.type === "gear") {
+        return firstState.engaged === secondState.engaged;
+    }
+
+    return firstState.on === secondState.on;
+}
+
+function rewindSelectedControl() {
+    const control = controlTargets.find(
+        (target) => target.id === selectedControlId
+    );
+    const history = selectedControlId
+        ? objectHistories.get(selectedControlId)
+        : null;
+
+    if (!control || !history || history.length < 2) {
+        controlMessage.text = control
+            ? `${control.label}: NO RECENT ACTION`
+            : "SELECT A CONTROL TO REWIND";
+        controlMessage.until = performance.now() + 1600;
+        return;
+    }
+
+    const currentState = history[history.length - 1].state;
+    let rewindIndex = history.length - 2;
+
+    while (rewindIndex >= 0 &&
+        controlActionsMatch(control, currentState, history[rewindIndex].state)) {
+        rewindIndex -= 1;
+    }
+
+    if (rewindIndex < 0) {
+        controlMessage.text = `${control.label}: NO RECENT ACTION`;
+        controlMessage.until = performance.now() + 1600;
+        return;
+    }
+
+    const previousSnapshot = history[rewindIndex];
+    history.splice(rewindIndex + 1);
+    applyControlState(control, previousSnapshot.state);
+    controlMessage.text = `${control.label}: RECENT ACTION REWOUND`;
+    controlMessage.until = performance.now() + 1600;
 }
 
 function findControlAtPoint(x, y, radius = 52) {
@@ -704,28 +767,53 @@ function getNearestControl() {
 
 function drawControlFeedback(time) {
     const nearestControl = getNearestControl();
+    const selectedControl = controlTargets.find(
+        (control) => control.id === selectedControlId
+    );
     const showMessage = controlMessage.until > time;
 
-    if (!showMessage && !nearestControl) {
+    if (!showMessage && !nearestControl && !selectedControl) {
         return;
     }
 
     context.save();
     context.fillStyle = "rgba(9, 11, 11, 0.86)";
-    context.fillRect(244, 558, 312, 30);
+    context.fillRect(218, 558, 364, 30);
     context.strokeStyle = "rgba(243, 179, 95, 0.58)";
     context.lineWidth = 2;
-    context.strokeRect(244, 558, 312, 30);
+    context.strokeRect(218, 558, 364, 30);
     context.fillStyle = palette.steam;
     context.font = "600 11px 'Roboto Mono', monospace";
     context.textAlign = "center";
     context.fillText(
         showMessage
             ? controlMessage.text
-            : `E / Click: ${nearestControl.label}`,
+            : selectedControl
+                ? `Selected: ${selectedControl.label} | R: Rewind`
+                : `E / Click: ${nearestControl.label}`,
         400,
         578
     );
+    context.restore();
+}
+
+function drawControlSelection(time) {
+    const selectedControl = controlTargets.find(
+        (control) => control.id === selectedControlId
+    );
+    if (!selectedControl) {
+        return;
+    }
+
+    const pulse = 38 + Math.sin(time * 0.006) * 4;
+    context.save();
+    context.translate(selectedControl.x, selectedControl.y);
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 3;
+    context.setLineDash([8, 7]);
+    context.beginPath();
+    context.arc(0, 0, pulse, 0, Math.PI * 2);
+    context.stroke();
     context.restore();
 }
 
@@ -957,6 +1045,7 @@ function drawFactory(time = 0) {
 
     drawSteam(time);
     drawPressureHud();
+    drawControlSelection(time);
     drawControlFeedback(time);
     drawMouseTarget(time);
     drawPlayer(time);
@@ -994,6 +1083,14 @@ window.addEventListener("keydown", (event) => {
             if (control) {
                 toggleControl(control);
             }
+        }
+        event.preventDefault();
+        return;
+    }
+
+    if (key === "r") {
+        if (!event.repeat && gameStarted) {
+            rewindSelectedControl();
         }
         event.preventDefault();
         return;
