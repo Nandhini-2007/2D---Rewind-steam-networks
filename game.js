@@ -12,7 +12,331 @@ if (!context) {
 
 context.clearRect(0, 0, canvas.width, canvas.height);
 
+const palette = {
+    coal: "#121414",
+    iron: "#252a2a",
+    ironLight: "#4b5351",
+    copper: "#b95f39",
+    copperLight: "#df7b48",
+    brass: "#d9a44c",
+    steam: "#e7e0cf",
+    shadow: "#090b0b"
+};
+
+function roundedRect(x, y, width, height, radius) {
+    context.beginPath();
+    context.roundRect(x, y, width, height, radius);
+}
+
+function drawBrickWall() {
+    const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+    gradient.addColorStop(0, "#313535");
+    gradient.addColorStop(0.7, "#242827");
+    gradient.addColorStop(1, "#171919");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    context.strokeStyle = "rgba(9, 11, 11, 0.42)";
+    context.lineWidth = 2;
+    for (let y = 0; y < 360; y += 32) {
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(canvas.width, y);
+        context.stroke();
+
+        const offset = (y / 32) % 2 === 0 ? 0 : 42;
+        for (let x = offset; x < canvas.width; x += 84) {
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x, y + 32);
+            context.stroke();
+        }
+    }
+
+    context.fillStyle = "rgba(0, 0, 0, 0.22)";
+    context.fillRect(0, 350, canvas.width, 250);
+}
+
+function drawWindow(x, y, width, height) {
+    context.fillStyle = "#111616";
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "#777b70";
+    context.lineWidth = 6;
+    context.strokeRect(x, y, width, height);
+
+    const glow = context.createLinearGradient(x, y, x, y + height);
+    glow.addColorStop(0, "#f1b456");
+    glow.addColorStop(1, "#7b3d21");
+    context.fillStyle = glow;
+    context.fillRect(x + 8, y + 8, width - 16, height - 16);
+
+    context.fillStyle = "rgba(20, 17, 14, 0.65)";
+    context.fillRect(x + width / 2 - 3, y + 8, 6, height - 16);
+    context.fillRect(x + 8, y + height / 2 - 3, width - 16, 6);
+}
+
+function drawPipe(x, y, length, horizontal = true) {
+    context.save();
+    context.strokeStyle = palette.shadow;
+    context.lineWidth = 28;
+    context.lineCap = "round";
+    context.beginPath();
+    if (horizontal) {
+        context.moveTo(x, y);
+        context.lineTo(x + length, y);
+    } else {
+        context.moveTo(x, y);
+        context.lineTo(x, y + length);
+    }
+    context.stroke();
+
+    context.strokeStyle = palette.ironLight;
+    context.lineWidth = 18;
+    context.beginPath();
+    if (horizontal) {
+        context.moveTo(x, y);
+        context.lineTo(x + length, y);
+    } else {
+        context.moveTo(x, y);
+        context.lineTo(x, y + length);
+    }
+    context.stroke();
+
+    context.strokeStyle = "rgba(255, 255, 255, 0.13)";
+    context.lineWidth = 3;
+    context.beginPath();
+    if (horizontal) {
+        context.moveTo(x, y - 6);
+        context.lineTo(x + length, y - 6);
+    } else {
+        context.moveTo(x - 6, y);
+        context.lineTo(x - 6, y + length);
+    }
+    context.stroke();
+
+    const jointCount = Math.max(1, Math.floor(length / 110));
+    for (let index = 1; index <= jointCount; index += 1) {
+        const position = (length / (jointCount + 1)) * index;
+        context.fillStyle = palette.copper;
+        if (horizontal) {
+            context.fillRect(x + position - 5, y - 16, 10, 32);
+        } else {
+            context.fillRect(x - 16, y + position - 5, 32, 10);
+        }
+    }
+    context.restore();
+}
+
+function drawBoiler(x, y, scale = 1) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+
+    context.fillStyle = palette.shadow;
+    context.fillRect(-54, 115, 108, 22);
+    context.fillStyle = palette.iron;
+    roundedRect(-50, -40, 100, 155, 48);
+    context.fill();
+    context.strokeStyle = palette.ironLight;
+    context.lineWidth = 5;
+    context.stroke();
+
+    context.fillStyle = palette.copper;
+    roundedRect(-45, -35, 90, 145, 44);
+    context.fill();
+
+    context.fillStyle = "#8b4028";
+    context.fillRect(-50, 12, 100, 15);
+    context.fillRect(-50, 74, 100, 15);
+
+    context.fillStyle = palette.iron;
+    context.fillRect(-12, -88, 24, 58);
+    context.fillRect(-25, -94, 50, 12);
+    context.fillStyle = palette.ironLight;
+    context.fillRect(-8, -84, 16, 48);
+
+    context.fillStyle = palette.coal;
+    context.beginPath();
+    context.arc(0, 32, 25, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.brass;
+    context.lineWidth = 5;
+    context.stroke();
+
+    context.fillStyle = palette.brass;
+    context.beginPath();
+    context.arc(0, 32, 7, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(0, 32);
+    context.lineTo(14, 20);
+    context.stroke();
+
+    context.fillStyle = palette.iron;
+    context.fillRect(-42, 103, 84, 18);
+    context.fillStyle = palette.copperLight;
+    context.fillRect(-34, 108, 68, 8);
+    context.restore();
+}
+
+function drawGear(x, y, radius, teeth, rotation = 0) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.fillStyle = palette.copper;
+    context.strokeStyle = palette.shadow;
+    context.lineWidth = 4;
+    context.beginPath();
+
+    for (let index = 0; index < teeth * 2; index += 1) {
+        const angle = (index / (teeth * 2)) * Math.PI * 2;
+        const toothRadius = index % 2 === 0 ? radius : radius * 0.78;
+        const px = Math.cos(angle) * toothRadius;
+        const py = Math.sin(angle) * toothRadius;
+        if (index === 0) {
+            context.moveTo(px, py);
+        } else {
+            context.lineTo(px, py);
+        }
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = palette.iron;
+    context.beginPath();
+    context.arc(0, 0, radius * 0.42, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = palette.brass;
+    context.beginPath();
+    context.arc(0, 0, radius * 0.13, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+}
+
+function drawPlatform(x, y, width) {
+    context.fillStyle = palette.shadow;
+    context.fillRect(x - 5, y - 5, width + 10, 18);
+    context.fillStyle = palette.ironLight;
+    context.fillRect(x, y, width, 8);
+
+    context.strokeStyle = palette.ironLight;
+    context.lineWidth = 8;
+    for (let px = x + 20; px < x + width; px += 70) {
+        context.beginPath();
+        context.moveTo(px, y + 10);
+        context.lineTo(px - 20, y + 94);
+        context.stroke();
+    }
+
+    context.strokeStyle = palette.copper;
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(x, y - 22);
+    context.lineTo(x + width, y - 22);
+    context.stroke();
+    for (let px = x; px <= x + width; px += 36) {
+        context.beginPath();
+        context.moveTo(px, y - 22);
+        context.lineTo(px, y - 5);
+        context.stroke();
+    }
+}
+
+function drawMachine(x, y) {
+    context.save();
+    context.translate(x, y);
+    context.fillStyle = palette.iron;
+    roundedRect(-72, -34, 144, 68, 8);
+    context.fill();
+    context.strokeStyle = palette.ironLight;
+    context.lineWidth = 5;
+    context.stroke();
+
+    context.fillStyle = palette.copper;
+    context.fillRect(-58, -24, 116, 16);
+    context.fillRect(-58, 12, 116, 16);
+
+    context.fillStyle = palette.brass;
+    context.beginPath();
+    context.arc(-42, 0, 10, 0, Math.PI * 2);
+    context.arc(42, 0, 10, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = palette.ironLight;
+    context.fillRect(-10, -58, 20, 24);
+    context.fillRect(-28, -65, 56, 10);
+    context.restore();
+}
+
+function drawSteam(time) {
+    context.save();
+    context.fillStyle = "rgba(231, 224, 207, 0.16)";
+    const steamPuffs = [
+        [190, 250, 25],
+        [384, 225, 22],
+        [592, 258, 27],
+        [690, 182, 20]
+    ];
+
+    steamPuffs.forEach(([x, y, radius], index) => {
+        const drift = Math.sin(time * 0.001 + index) * 10;
+        context.beginPath();
+        context.arc(x + drift, y - ((time * 0.025 + index * 18) % 70), radius, 0, Math.PI * 2);
+        context.arc(x + 18 + drift, y - 20 - ((time * 0.02 + index * 14) % 55), radius * 0.72, 0, Math.PI * 2);
+        context.fill();
+    });
+    context.restore();
+}
+
+function drawFactory(time = 0) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    drawBrickWall();
+
+    drawWindow(42, 48, 118, 142);
+    drawWindow(640, 42, 118, 142);
+
+    drawPipe(0, 248, 800);
+    drawPipe(165, 224, 224, false);
+    drawPipe(632, 198, 286, false);
+    drawPipe(290, 330, 300);
+
+    drawPlatform(42, 425, 716);
+    drawBoiler(155, 310, 1);
+    drawBoiler(642, 314, 1);
+    drawMachine(394, 392);
+
+    drawGear(343, 478, 54, 14, time * 0.00025);
+    drawGear(478, 478, 42, 12, -time * 0.00034);
+    drawGear(64, 510, 34, 10, time * 0.0003);
+
+    context.fillStyle = "#0d0f0f";
+    context.fillRect(0, 546, canvas.width, 54);
+    context.fillStyle = "#3b4140";
+    context.fillRect(0, 546, canvas.width, 8);
+
+    context.fillStyle = "rgba(255, 255, 255, 0.08)";
+    for (let x = 0; x < canvas.width; x += 64) {
+        context.beginPath();
+        context.moveTo(x, 600);
+        context.lineTo(x + 32, 546);
+        context.lineTo(x + 48, 546);
+        context.lineTo(x + 16, 600);
+        context.fill();
+    }
+
+    drawSteam(time);
+}
+
+function animate(time) {
+    drawFactory(time);
+    window.requestAnimationFrame(animate);
+}
+
+window.requestAnimationFrame(animate);
+
 startButton.addEventListener("click", () => {
     mainMenu.hidden = true;
-    gameMessage.hidden = false;
+    gameMessage.hidden = true;
 });
