@@ -195,6 +195,35 @@ const levelOne = {
     ]
 };
 
+const levelTwo = {
+    challengeIndex: 0,
+    rewindTargetReady: false,
+    rewindCompleted: false,
+    stabilizationSeconds: 0,
+    requiredStabilizationSeconds: 3,
+    challenges: [
+        {
+            text: "Open all valves",
+            isComplete: () =>
+                networkControls.valves.every(Boolean)
+        },
+        {
+            text: "Close Valve D, then rewind it",
+            isComplete: () => levelTwo.rewindCompleted
+        },
+        {
+            text: "Turn on the Machine Switch",
+            isComplete: () => networkControls.switchOn
+        },
+        {
+            text: "Maintain stable machine operation",
+            isComplete: () =>
+                levelTwo.stabilizationSeconds >=
+                levelTwo.requiredStabilizationSeconds
+        }
+    ]
+};
+
 function roundedRect(x, y, width, height, radius) {
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -409,10 +438,9 @@ function getControlStateText(control) {
 
 function getPuzzleProgress() {
     if (currentLevel === "level-two") {
-        const openValveCount = networkControls.valves.filter(Boolean).length;
         return {
-            completed: openValveCount,
-            total: networkControls.valves.length
+            completed: levelTwo.challengeIndex,
+            total: levelTwo.challenges.length
         };
     }
 
@@ -424,11 +452,16 @@ function getPuzzleProgress() {
 
 function getCurrentChallengeText() {
     if (currentLevel === "level-two") {
+        const challenge = levelTwo.challenges[levelTwo.challengeIndex];
+        if (!challenge) {
+            return "LEVEL 2 COMPLETE";
+        }
+
         return pressureShift.active
             ? `PRESSURE SHIFT: ${pressureShift.componentEffect}`
             : movingBlockers.some((blocker) => blocker.blocking)
             ? "BLOCKER ACTIVE: Keep machine connection clear"
-            : "Open all valves to connect the expanded network";
+            : challenge.text;
     }
 
     const challenge = levelOne.challenges[levelOne.challengeIndex];
@@ -1143,6 +1176,7 @@ function initializeLevelOne() {
     levelOne.stabilizationSeconds = 0;
     levelCompleted = false;
     selectedControlId = null;
+    restartLevelButton.textContent = "Replay Level 1";
 }
 
 function initializeLevelTwo() {
@@ -1172,6 +1206,11 @@ function initializeLevelTwo() {
 
     levelCompleted = false;
     selectedControlId = null;
+    levelTwo.challengeIndex = 0;
+    levelTwo.rewindTargetReady = false;
+    levelTwo.rewindCompleted = false;
+    levelTwo.stabilizationSeconds = 0;
+    restartLevelButton.textContent = "Replay Level 2";
     movingBlockers[0].x = 300;
     movingBlockers[0].direction = 1;
     movingBlockers[1].y = 345;
@@ -1179,6 +1218,43 @@ function initializeLevelTwo() {
     movingBlockers.forEach((blocker) => {
         blocker.blocking = false;
     });
+}
+
+function updateLevelTwo(deltaSeconds) {
+    if (currentLevel !== "level-two" || !gameStarted || levelCompleted) {
+        return;
+    }
+
+    const challenge = levelTwo.challenges[levelTwo.challengeIndex];
+    if (levelTwo.challengeIndex === 3 &&
+        pressureSystem.machineOperating) {
+        levelTwo.stabilizationSeconds += deltaSeconds;
+    }
+
+    if (!challenge || !challenge.isComplete()) {
+        return;
+    }
+
+    levelTwo.challengeIndex += 1;
+    levelTwo.rewindTargetReady = false;
+    levelTwo.rewindCompleted = false;
+    levelTwo.stabilizationSeconds = 0;
+
+    if (levelTwo.challengeIndex >= levelTwo.challenges.length) {
+        levelCompleted = true;
+        const title = gameMessage.querySelector("p");
+        const detail = gameMessage.querySelector("span");
+        title.textContent = "Level 2 Complete";
+        detail.textContent = "Advanced steam network stabilized.";
+        updateLevelUnlockFeedback();
+        gameMessage.hidden = false;
+        return;
+    }
+
+    controlMessage.text = `LEVEL 2 CHALLENGE ${
+        levelTwo.challengeIndex + 1
+    }: ${levelTwo.challenges[levelTwo.challengeIndex].text}`;
+    controlMessage.until = performance.now() + 2200;
 }
 
 function updateLevelOne(deltaSeconds) {
@@ -1291,6 +1367,14 @@ function toggleControl(control) {
         levelOne.rewindCompleted = false;
     }
 
+    if (currentLevel === "level-two" &&
+        levelTwo.challengeIndex === 1 &&
+        control.id === "valve-d") {
+        levelTwo.rewindTargetReady =
+            !networkControls.valves[control.index];
+        levelTwo.rewindCompleted = false;
+    }
+
     controlMessage.until = performance.now() + 1600;
     recordObjectHistory(control, performance.now());
 }
@@ -1369,6 +1453,13 @@ function rewindSelectedControl() {
         control.id === "valve-b" &&
         levelOne.rewindTargetReady) {
         levelOne.rewindCompleted = true;
+    }
+
+    if (currentLevel === "level-two" &&
+        levelTwo.challengeIndex === 1 &&
+        control.id === "valve-d" &&
+        levelTwo.rewindTargetReady) {
+        levelTwo.rewindCompleted = true;
     }
     rewindEnergy.current -= rewindEnergy.cost;
     rewindEnergy.cooldownUntil = now + rewindEnergy.cooldownDuration;
@@ -1695,6 +1786,7 @@ function animate(time) {
     updateControls(deltaSeconds);
     updateRewindEnergy(deltaSeconds);
     updateLevelOne(deltaSeconds);
+    updateLevelTwo(deltaSeconds);
     updateObjectHistory(time);
     drawFactory(time);
     window.requestAnimationFrame(animate);
@@ -1727,6 +1819,11 @@ levelTwoButton.addEventListener("click", startLevelTwo);
 victoryLevelTwoButton.addEventListener("click", startLevelTwo);
 
 restartLevelButton.addEventListener("click", () => {
+    if (currentLevel === "level-two") {
+        startLevelTwo();
+        return;
+    }
+
     gameStarted = true;
     initializeLevelOne();
     initializeObjectHistory(performance.now());
