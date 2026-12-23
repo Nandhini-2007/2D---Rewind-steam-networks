@@ -6,6 +6,9 @@ const mainMenu = document.getElementById("mainMenu");
 const startButton = document.getElementById("startButton");
 const gameMessage = document.getElementById("gameMessage");
 const restartLevelButton = document.getElementById("restartLevelButton");
+const levelTwoButton = document.getElementById("levelTwoButton");
+const victoryLevelTwoButton =
+    document.getElementById("victoryLevelTwoButton");
 const levelTwoStatus = document.getElementById("levelTwoStatus");
 const levelUnlockStatus = document.getElementById("levelUnlockStatus");
 
@@ -60,7 +63,7 @@ const networkControls = {
     gearAngle: 0
 };
 
-const controlTargets = [
+const levelOneControlTargets = [
     { id: "valve-a", label: "Valve A", type: "valve", index: 0, x: 285, y: 248 },
     { id: "valve-b", label: "Valve B", type: "valve", index: 1, x: 526, y: 248 },
     { id: "valve-c", label: "Valve C", type: "valve", index: 2, x: 400, y: 330 },
@@ -68,8 +71,22 @@ const controlTargets = [
     { id: "switch", label: "Machine Switch", type: "switch", x: 394, y: 392 }
 ];
 
+const levelTwoControlTargets = [
+    { id: "valve-a", label: "Valve A", type: "valve", index: 0, x: 230, y: 248 },
+    { id: "valve-b", label: "Valve B", type: "valve", index: 1, x: 365, y: 248 },
+    { id: "valve-c", label: "Valve C", type: "valve", index: 2, x: 520, y: 248 },
+    { id: "valve-d", label: "Valve D", type: "valve", index: 3, x: 650, y: 248 },
+    { id: "valve-e", label: "Valve E", type: "valve", index: 4, x: 590, y: 330 },
+    { id: "gear", label: "Drive Gear", type: "gear", x: 343, y: 478 },
+    { id: "switch", label: "Machine Switch", type: "switch", x: 394, y: 392 }
+];
+
+let controlTargets = levelOneControlTargets;
+let currentLevel = "level-one";
+
 const objectHistories = new Map(
-    controlTargets.map((control) => [control.id, []])
+    [...levelOneControlTargets, ...levelTwoControlTargets]
+        .map((control) => [control.id, []])
 );
 const historyLimit = 30;
 let lastHistorySampleTime = 0;
@@ -353,6 +370,14 @@ function getControlStateText(control) {
 }
 
 function getPuzzleProgress() {
+    if (currentLevel === "level-two") {
+        const openValveCount = networkControls.valves.filter(Boolean).length;
+        return {
+            completed: openValveCount,
+            total: networkControls.valves.length
+        };
+    }
+
     return {
         completed: levelOne.challengeIndex,
         total: levelOne.challenges.length
@@ -360,6 +385,10 @@ function getPuzzleProgress() {
 }
 
 function getCurrentChallengeText() {
+    if (currentLevel === "level-two") {
+        return "Open all valves to connect the expanded network";
+    }
+
     const challenge = levelOne.challenges[levelOne.challengeIndex];
     if (!challenge) {
         return "LEVEL 1 COMPLETE";
@@ -391,7 +420,13 @@ function drawObjectiveHud() {
 
     context.fillStyle = palette.steam;
     context.font = "600 11px 'Roboto Mono', monospace";
-    context.fillText("LEVEL 1 — STARTER ROOM", 238, 48);
+    context.fillText(
+        currentLevel === "level-two"
+            ? "LEVEL 2 — EXPANDED FACTORY"
+            : "LEVEL 1 — STARTER ROOM",
+        238,
+        48
+    );
 
     context.fillStyle = palette.brass;
     context.font = "600 10px 'Roboto Mono', monospace";
@@ -693,6 +728,11 @@ function drawPipeHub(x, y) {
 }
 
 function drawNetwork(time) {
+    if (currentLevel === "level-two") {
+        drawLevelTwoNetwork(time);
+        return;
+    }
+
     drawPipe(82, 248, 636);
     drawPipe(155, 248, 110, false);
     drawPipe(642, 248, 110, false);
@@ -707,6 +747,47 @@ function drawNetwork(time) {
     drawValve(285, 248, Math.PI / 2, networkControls.valves[0]);
     drawValve(526, 248, Math.PI / 2, networkControls.valves[1]);
     drawValve(400, 330, 0, networkControls.valves[2]);
+    drawPressureGauge(400, 205, pressureSystem.networkPressure);
+
+    context.save();
+    context.fillStyle = pressureSystem.machineOperating
+        ? "rgba(243, 179, 95, 0.82)"
+        : "rgba(233, 225, 209, 0.24)";
+    const flowOffset = (time * (0.03 + pressureSystem.flowRate * 0.0014)) % 110;
+    for (let x = 92 + flowOffset; x < 710; x += 110) {
+        context.beginPath();
+        context.arc(x, 248, pressureSystem.machineOperating ? 3 : 2, 0, Math.PI * 2);
+        context.fill();
+    }
+    context.restore();
+}
+
+function drawLevelTwoNetwork(time) {
+    drawPipe(82, 248, 636);
+    drawPipe(155, 248, 110, false);
+    drawPipe(642, 248, 110, false);
+    drawPipe(400, 248, 150, false);
+    drawPipe(290, 330, 300);
+    drawPipe(155, 330, 250);
+    drawPipe(400, 330, 190);
+    drawPipe(590, 330, 90, false);
+    drawPipe(394, 392, 110);
+    drawPipe(394, 392, 56, false);
+
+    [
+        [155, 248],
+        [400, 248],
+        [642, 248],
+        [400, 330],
+        [590, 330],
+        [394, 392]
+    ].forEach(([x, y]) => drawPipeHub(x, y));
+
+    drawValve(230, 248, Math.PI / 2, networkControls.valves[0]);
+    drawValve(365, 248, Math.PI / 2, networkControls.valves[1]);
+    drawValve(520, 248, Math.PI / 2, networkControls.valves[2]);
+    drawValve(650, 248, Math.PI / 2, networkControls.valves[3]);
+    drawValve(590, 330, 0, networkControls.valves[4]);
     drawPressureGauge(400, 205, pressureSystem.networkPressure);
 
     context.save();
@@ -742,9 +823,14 @@ function updatePressureSystem(deltaSeconds) {
     pressureSystem.flowRate = pressureSystem.networkPressure *
         pressureSystem.valveOpening;
 
+    const valvesConnected = currentLevel === "level-two"
+        ? openValveCount === networkControls.valves.length
+        : openValveCount > 0;
+
     pressureSystem.machineOperating =
         networkControls.switchOn &&
         networkControls.gearEngaged &&
+        valvesConnected &&
         pressureSystem.networkPressure >= pressureSystem.minimumOperatingPressure &&
         pressureSystem.networkPressure <= pressureSystem.maximumSafePressure &&
         pressureSystem.flowRate >= 35;
@@ -840,6 +926,8 @@ function initializeRewindEnergy() {
 }
 
 function initializeLevelOne() {
+    currentLevel = "level-one";
+    controlTargets = levelOneControlTargets;
     networkControls.valves = [false, true, false];
     networkControls.gearEngaged = true;
     networkControls.switchOn = false;
@@ -848,6 +936,8 @@ function initializeLevelOne() {
     pressureSystem.boilerPressure = 0;
     pressureSystem.networkPressure = 0;
     pressureSystem.flowRate = 0;
+    pressureSystem.targetPressure = 78;
+    pressureSystem.minimumOperatingPressure = 55;
     pressureSystem.valveOpening = 0.82;
     pressureSystem.machineOperating = false;
     pressureSystem.status = "STANDBY";
@@ -860,8 +950,29 @@ function initializeLevelOne() {
     selectedControlId = null;
 }
 
+function initializeLevelTwo() {
+    currentLevel = "level-two";
+    controlTargets = levelTwoControlTargets;
+    networkControls.valves = [false, false, false, false, false];
+    networkControls.gearEngaged = true;
+    networkControls.switchOn = false;
+    networkControls.gearAngle = 0;
+
+    pressureSystem.boilerPressure = 0;
+    pressureSystem.networkPressure = 0;
+    pressureSystem.flowRate = 0;
+    pressureSystem.targetPressure = 86;
+    pressureSystem.minimumOperatingPressure = 60;
+    pressureSystem.valveOpening = 0.82;
+    pressureSystem.machineOperating = false;
+    pressureSystem.status = "STANDBY";
+
+    levelCompleted = false;
+    selectedControlId = null;
+}
+
 function updateLevelOne(deltaSeconds) {
-    if (!gameStarted || levelCompleted) {
+    if (currentLevel !== "level-one" || !gameStarted || levelCompleted) {
         return;
     }
 
@@ -927,6 +1038,8 @@ function updateLevelUnlockFeedback() {
     levelUnlockStatus.textContent = statusText;
     levelTwoStatus.textContent = statusText;
     levelTwoStatus.hidden = !levelCompleted;
+    levelTwoButton.hidden = !levelTwoUnlocked;
+    victoryLevelTwoButton.hidden = !levelTwoUnlocked;
 }
 
 function updateRewindEnergy(deltaSeconds) {
@@ -961,7 +1074,9 @@ function toggleControl(control) {
         }`;
     }
 
-    if (levelOne.challengeIndex === 3 && control.id === "valve-b") {
+    if (currentLevel === "level-one" &&
+        levelOne.challengeIndex === 3 &&
+        control.id === "valve-b") {
         levelOne.rewindTargetReady = !networkControls.valves[control.index];
         levelOne.rewindCompleted = false;
     }
@@ -1039,7 +1154,8 @@ function rewindSelectedControl() {
     const previousSnapshot = history[rewindIndex];
     history.splice(rewindIndex + 1);
     applyControlState(control, previousSnapshot.state);
-    if (levelOne.challengeIndex === 3 &&
+    if (currentLevel === "level-one" &&
+        levelOne.challengeIndex === 3 &&
         control.id === "valve-b" &&
         levelOne.rewindTargetReady) {
         levelOne.rewindCompleted = true;
@@ -1383,6 +1499,19 @@ startButton.addEventListener("click", () => {
     gameMessage.hidden = true;
     canvas.focus();
 });
+
+function startLevelTwo() {
+    gameStarted = true;
+    initializeLevelTwo();
+    initializeObjectHistory(performance.now());
+    initializeRewindEnergy();
+    mainMenu.hidden = true;
+    gameMessage.hidden = true;
+    canvas.focus();
+}
+
+levelTwoButton.addEventListener("click", startLevelTwo);
+victoryLevelTwoButton.addEventListener("click", startLevelTwo);
 
 restartLevelButton.addEventListener("click", () => {
     gameStarted = true;
